@@ -159,6 +159,28 @@
       }, { threshold: 0.1, rootMargin: "0px 0px -4% 0px" });
     }
     revealScan();
+    // Safety net: if the browser's observer misses an element (it sometimes does when the page height
+    // changes while charts load), reveal anything that is already on screen.
+    function sweep() {
+      var pending = document.querySelectorAll(".fx-reveal:not(.fx-in)");
+      var limit = window.innerHeight - 20;
+      for (var i = 0; i < pending.length; i++) {
+        var r = pending[i].getBoundingClientRect();
+        if (r.top < limit) {
+          pending[i].classList.add("fx-in");
+          if (io) io.unobserve(pending[i]);
+          countInside(pending[i]);
+        }
+      }
+    }
+    var sweepTick = null;
+    function queueSweep() { if (!sweepTick) sweepTick = setTimeout(function () { sweepTick = null; sweep(); }, 80); }
+    if (FX.reveal) {
+      window.addEventListener("scroll", queueSweep, { passive: true });
+      window.addEventListener("resize", queueSweep);
+      window.addEventListener("load", queueSweep);
+      setInterval(sweep, 1500);
+    }
     var main = document.querySelector("main");
     if (main && window.MutationObserver) {
       var timer = null;
