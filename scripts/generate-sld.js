@@ -42,7 +42,7 @@ const isTrue = cell => {
 const headerKey = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
 
 // Same panel written differently must become one box:
-//   MVSG-2.1 / MVSG2.2  -> MVSG-2 (cubicles of one switchgear)
+//   MVSG-2.1 / MVSG2.2  -> MVSG-2 (cubicles of one switchgear; the cubicle numbers are kept in node.cub)
 //   ECR1-TR03-STAR / -DELTA -> ECR1-TR03 (two windings of one transformer)
 //   RML+SB.D.01 / RML+SBD01 -> RML+SBD01 (dots and spaces ignored)
 function panelKey(name) {
@@ -57,6 +57,11 @@ function panelLabel(name) {
   const m = t.match(/^MVSG-?(\d+)\.(\d+)$/i);
   if (m) return "MVSG-" + m[1];
   return t.replace(/-(STAR|DELTA)$/i, "");
+}
+// cubicle number of a switchgear name: "MVSG2.5" / "MVSG-2.5" -> "2.5", anything else -> null
+function cubicleOf(name) {
+  const m = String(name || "").trim().toUpperCase().match(/^MVSG-?(\d+)\.(\d+)$/);
+  return m ? m[1] + "." + m[2] : null;
 }
 function areaOf(key) {
   if (key.startsWith("RML+") || key.startsWith("RL+")) return "RML";
@@ -169,11 +174,27 @@ async function generateSld() {
     if (!m) return key;
     return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
   };
+  // switchgear cubicles: every MVSG cable keeps its cubicle number (in = incomer, out = outgoing feeder)
+  const cubicles = new Map();   // board key -> [{no, dir, other, ok, c}]
+  const addCub = (key, item) => { if (!cubicles.has(key)) cubicles.set(key, []); cubicles.get(key).push(item); };
+  for (const c of cables) {
+    const nf = cubicleOf(c.f), nt = cubicleOf(c.to);
+    const kf = panelKey(c.f), kt = panelKey(c.to);
+    if (nf) addCub(kf, { no: nf, dir: "out", other: cubicleOf(c.to) ? "MVSG-" + cubicleOf(c.to) : panels.has(kt) ? best(kt) : c.to, ok: panels.has(kt) ? kt : null, c });
+    if (nt) addCub(kt, { no: nt, dir: "in", other: nf ? "MVSG-" + nf : kf === rootKey ? "Substation" : panels.has(kf) ? best(kf) : c.f, ok: panels.has(kf) ? kf : null, c });
+  }
+  for (const list of cubicles.values()) {
+    list.sort((a, b) => natural(a.no, b.no) || (a.dir === "in" ? -1 : 1));
+    const count = new Map();
+    for (const x of list) count.set(x.no, (count.get(x.no) || 0) + 1);
+    for (const x of list) if (count.get(x.no) > 1) x.dup = true;   // same cubicle used twice: check FROM / TO
+  }
+
   const nodes = [...panels].sort(natural).map(k => {
     const p = parent.get(k) || null;
     const also = [...feeders.keys()].filter(f => f.endsWith("|" + k) && f.split("|")[0] !== p)
       .map(f => ({ from: best(f.split("|")[0]), c: feeders.get(f) }));
-    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0] };
+    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0], ...(cubicles.has(k) ? { cub: cubicles.get(k) } : {}) };
   });
   if (rest.length) nodes.push({ id: UNLINKED, label: "No feeder from Substation in list", p: null, a: "MV/ECR", in: [], also: [], ld: [0, 0, 0, 0], virtual: true });
 

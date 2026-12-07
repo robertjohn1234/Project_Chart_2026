@@ -69,6 +69,10 @@
     .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
     .side h2 { margin: 0 0 4px; font-size: 21px; word-break: break-word; }
     .side h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); }
+    .sld .cb { cursor: pointer; }
+    .sld .cb:hover > rect:first-of-type { fill: #eff6ff; }
+    .warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0; }
+    .cubrow:hover td { background: #f8fafc; }
     .pill { display: inline-block; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; color: #fff; margin: 4px 0 8px; }
     .side table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .side td, .side th { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
@@ -170,7 +174,8 @@
       src: { c: "var(--st-src)", t: "Source", long: "Source" },
       nofeed: { c: "#7c3aed", t: "No feeder", long: "No incoming feeder in the list" }
     };
-    const BW = 184, BH = 82, CW = 202, RH = 140;     // box size, column step, level step
+    const BW = 184, BH = 82, CW = 202, RH = 184;     // box size, column step, level step
+    const SS = 86, SH = 36, BBH = BH + SH + 10;      // switchgear: cubicle step, cubicle height, board height
     // text fitting: measured with the same font as the page, so nothing runs past the box edge
     const ctx = document.createElement("canvas").getContext("2d");
     const textW = (t, size, bold) => { ctx.font = (bold ? "700 " : "400 ") + size + "px Arial, Helvetica, sans-serif"; return ctx.measureText(t).width; };
@@ -207,6 +212,7 @@
     // the grey line after the badge: long form if it fits, then shorter forms
     function fitSub(options, room) { for (const t of options) if (textW(t, 10.5, false) <= room) return t; return ""; }
     let N = new Map(), roots = [], boxes = [], size = { w: 1, h: 1 };
+    let selCub = null;   // the cubicle shown in the side panel
     let demo = false, area = "ALL", sel = null, hl = null, D = null, firstLoad = true;
     const view = { k: 1, x: 20, y: 20 };
     const MINZ = 0.03;   // smallest zoom: low enough to fit the whole tree on screen
@@ -270,15 +276,104 @@
     // area filter keeps the path down to that area's panels
     function inArea(n) { return area === "ALL" || n.virtual || !n.p || n.a === area || n.kids.some(inArea); }
 
+    // n.cx = where the line from above lands (box centre, or a switchgear's incomer cubicle)
+    // n.bx0 / n.bx1 = left / right edge of the box; switchgear boxes are as wide as their row of cubicles
+    const isBoard = n => !!(n.cub && n.cub.length);
+    const boxH = n => (isBoard(n) ? BBH : BH);
+    const mid = n => (n.bx0 + n.bx1) / 2;
     function layout() {
-      boxes = []; let col = 0;
+      boxes = []; let cur = 0;
+      const shift = (from, d) => {
+        for (let i = from; i < boxes.length; i++) { const b = boxes[i]; b.cx += d; b.bx0 += d; b.bx1 += d; if (b.slots) for (const sl of b.slots) sl.cx += d; }
+      };
       function place(n) {
+        const start = cur, first = boxes.length;
+        n.vk = []; n.slots = null;
         const ks = n.open ? n.kids.filter(inArea) : [];
-        if (!ks.length) n.x = col++ * CW; else { ks.forEach(place); n.x = (ks[0].x + ks[ks.length - 1].x) / 2; }
-        n.y = n.d * RH; n.vk = ks; boxes.push(n);
+        if (isBoard(n)) {
+          n.slots = []; const used = new Set();
+          for (const c of n.cub.filter(c => c.dir === "out")) {
+            const k = c.ok && N.get(c.ok);
+            const kid = c.dir === "out" && k && k.p === n.id && !used.has(k.id) ? k : null;
+            if (kid) used.add(kid.id);
+            if (kid && ks.includes(kid)) { place(kid); n.vk.push(kid); n.slots.push({ c, k: kid, cx: kid.cx }); }
+            else { n.slots.push({ c, k: kid || (c.dir === "out" ? k : null), cx: cur + SS / 2 }); cur += SS; }
+          }
+          for (const k of ks) if (!used.has(k.id)) { place(k); n.vk.push(k); }   // fed some other way
+          if (!n.slots.length && !n.vk.length) { n.bx0 = cur + (CW - BW) / 2; n.bx1 = n.bx0 + BW; cur += CW; }
+          else {
+            const xs = n.slots.map(sl => sl.cx).concat(n.vk.map(k => k.cx));
+            n.bx0 = Math.min(...xs) - SS / 2 + 3; n.bx1 = Math.max(...xs) + SS / 2 - 3;
+          }
+          // the incomer lands in the middle, so the line from above stays straight
+          n.cx = (n.bx0 + n.bx1) / 2;
+          if (n.bx1 - n.bx0 < BW) { n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2; }
+        } else {
+          if (!ks.length) n.cx = cur + CW / 2;
+          else { ks.forEach(place); n.cx = (ks[0].cx + ks[ks.length - 1].cx) / 2; }
+          n.vk = ks; n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2;
+        }
+        // keep the box inside its own column range so it never overlaps a neighbour
+        const need = start + (CW - BW) / 2 - n.bx0;
+        if (need > 0) { boxes.push(n); shift(first, need); boxes.pop(); cur += need; }
+        cur = Math.max(cur, n.bx1 + (CW - BW) / 2);
+        n.y = n.d * RH; boxes.push(n);
       }
-      roots.filter(inArea).forEach((r, i) => { if (i) col += 1; place(r); });
-      return { w: col * CW, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
+      roots.filter(inArea).forEach((r, i) => { if (i) cur += CW; place(r); });
+      return { w: cur, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
+    }
+
+    // busbar with its row of cubicles (numbers from FROM / TO, e.g. MVSG2.5 -> 2.5)
+    function fitText(t, size, bold, room) {
+      if (textW(t, size, bold) <= room) return t;
+      while (t.length > 1 && textW(t + "…", size, bold) > room) t = t.slice(0, -1);
+      return t + "…";
+    }
+    function boardRow(n) {
+      const W = n.bx1 - n.bx0, yb = BH - 2, sw = SS - 10, out = [];
+      out.push(`<line x1="8" y1="${yb}" x2="${W - 8}" y2="${yb}" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/>`);
+      n.slots.forEach(sl => {
+        const i = n.cub.indexOf(sl.c), x = sl.cx - n.bx0, st = edgeState([sl.c.c]), col = ST[st].c, isIn = sl.c.dir === "in";
+        const on = selCub === sl.c, y = yb + 8, fill = on ? "#dbeafe" : sl.c.dup ? "#fef2f2" : isIn ? "#f1f5f9" : "#fff";
+        out.push(`<g class="cb" data-id="${esc(n.id)}" data-i="${i}">
+          <title>${esc((isIn ? "Incomer " : "Cubicle ") + sl.c.no + (isIn ? " ← " : " → ") + sl.c.other + " · " + sl.c.c.t + " · " + ST[st].long + (sl.c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
+          <line x1="${x}" y1="${yb}" x2="${x}" y2="${y}" stroke="#1e293b" stroke-width="2"/>
+          <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="${SH}" rx="5" fill="${fill}" stroke="${on ? "#0065B2" : sl.c.dup ? "#dc2626" : col}" stroke-width="${on ? 3 : sl.c.dup ? 2 : 1.6}"${!on && (sl.c.dup || st === "none") ? ' stroke-dasharray="4 3"' : ""}/>
+          <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="4" rx="2" fill="${col}"/>
+          <text x="${x}" y="${y + 17}" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">${sl.c.dup ? "⚠ " : ""}${isIn ? "IN " : ""}${esc(sl.c.no)}</text>
+          <text x="${x}" y="${y + 30}" font-size="9.5" text-anchor="middle" fill="#64748b">${esc(fitText((isIn ? "← " : "") + sl.c.other, 9.5, false, sw - 8))}</text>
+        </g>`);
+      });
+      return out.join("");
+    }
+    // incomer cubicle(s): a tag on the incoming line, just above the board
+    function incomerTags(n) {
+      const ins = n.cub.filter(c => c.dir === "in"), sw = SS - 10;
+      return ins.map((c, j) => {
+        const x = n.cx + (j - (ins.length - 1) / 2) * SS, y = n.y - SH - 6, st = edgeState([c.c]), on = selCub === c;
+        return `<g class="cb" data-id="${esc(n.id)}" data-i="${n.cub.indexOf(c)}">
+          <title>${esc("Incomer " + c.no + " ← " + c.other + " · " + c.c.t + " · " + ST[st].long + (c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
+          ${j ? `<line x1="${x}" y1="${y + SH}" x2="${x}" y2="${n.y}" stroke="#1e293b" stroke-width="2"/>` : ""}
+          <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="${SH}" rx="5" fill="${on ? "#dbeafe" : c.dup ? "#fef2f2" : "#f1f5f9"}" stroke="${on ? "#0065B2" : c.dup ? "#dc2626" : ST[st].c}" stroke-width="${on ? 3 : c.dup ? 2 : 1.6}"${!on && (c.dup || st === "none") ? ' stroke-dasharray="4 3"' : ""}/>
+          <text x="${x}" y="${y + 15}" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">${c.dup ? "⚠ " : ""}IN ${esc(c.no)}</text>
+          <text x="${x}" y="${y + 29}" font-size="9.5" text-anchor="middle" fill="#64748b">${esc(fitText("← " + c.other, 9.5, false, sw - 8))}</text>
+        </g>`;
+      }).join("");
+    }
+    function showCub(n, sl) {
+      const st = edgeState([sl.c.c]), isIn = sl.c.dir === "in";
+      sideBody.innerHTML = `<h2>${esc(n.label)} · ${isIn ? "incomer" : "cubicle"} ${esc(sl.c.no)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
+        <div class="muted">${isIn ? "Fed from" : "Feeds"} <b>${esc(sl.c.other)}</b></div>
+        ${sl.c.dup ? `<p class="warn">⚠ Cubicle ${esc(sl.c.no)} is used by more than one cable. Check FROM / TO in Cable Update against the SLD drawing.</p>` : ""}
+        <h3>Cable</h3><div class="table-wrap"><table>${head}<tbody>${rows([sl.c.c])}</tbody></table></div>
+        <div class="kids">${sl.k ? `<button type="button" data-id="${esc(sl.k.id)}" style="--c:${ST[stateOf(sl.k)].c}"><i></i>Go to ${esc(sl.k.label)}</button>` : ""}
+          <button type="button" data-id="${esc(n.id)}" style="--c:${ST[stateOf(n)].c}"><i></i>Back to ${esc(n.label)}</button></div>`;
+      side.classList.add("open");
+    }
+    function cubTable(n) {
+      return `<h3>Cubicles (${n.cub.length}) – tap a row</h3><div class="table-wrap"><table><thead><tr><th>No.</th><th>To / from</th><th>Cable</th><th class="c">Laid</th><th class="c">Term.</th><th class="c">Energized</th></tr></thead><tbody>${
+        n.cub.map((c, i) => `<tr class="cubrow" data-id="${esc(n.id)}" data-i="${i}" style="cursor:pointer"><td><b>${c.dup ? "⚠ " : ""}${esc(c.no)}</b></td><td>${c.dir === "in" ? "← " : "→ "}${esc(c.other)}</td><td>${esc(c.c.t)}</td><td class="c">${tick(c.c.l)}</td><td class="c">${tick(c.c.tf && c.c.tt)}</td><td class="c">${tick(c.c.e)}</td></tr>`).join("")
+      }</tbody></table></div>${n.cub.some(c => c.dup) ? '<p class="warn">⚠ A cubicle number is used twice. Check FROM / TO against the SLD drawing.</p>' : ""}`;
     }
 
     function draw() {
@@ -287,14 +382,23 @@
       const onPath = new Set(sel && N.has(sel) ? pathTo(N.get(sel)).map(n => n.id) : []);
       for (const n of boxes) {
         if (!n.vk.length) continue;
-        const x0 = n.x + BW / 2, yb = n.y + BH + (RH - BH) / 2;
+        if (isBoard(n)) {                                       // one straight drop from each cubicle
+          for (const sl of n.slots) if (sl.k && n.vk.includes(sl.k)) {
+            const st = edgeState([sl.c.c]), fade = hl && stateOf(sl.k) !== hl;
+            const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+            L.push(`<line x1="${sl.cx}" y1="${n.y + BBH - 4}" x2="${sl.cx}" y2="${sl.k.y}" stroke="${ST[st].c}" stroke-width="${st === "en" ? 6 : st === "term" ? 3.5 : 2.6}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+          }
+          for (const k of n.vk) if (!n.slots.some(sl => sl.k === k)) L.push(`<line x1="${mid(n)}" y1="${n.y + BBH}" x2="${k.cx}" y2="${k.y}" stroke="${ST[edgeState(k.in)].c}" stroke-width="2.6"/>`);
+          continue;
+        }
+        const x0 = n.cx, yb = n.y + BH + (RH - BH) / 2;
         L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="#1e293b" stroke-width="2.5"/>`);
         if (n.vk.length > 1) {
-          const xa = n.vk[0].x + BW / 2, xb = n.vk[n.vk.length - 1].x + BW / 2;
+          const xa = n.vk[0].cx, xb = n.vk[n.vk.length - 1].cx;
           L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`);
         }
         for (const k of n.vk) {
-          const st = k.virtual ? "src" : edgeState(k.in), xk = k.x + BW / 2, fade = hl && stateOf(k) !== hl;
+          const st = k.virtual ? "src" : edgeState(k.in), xk = k.cx, fade = hl && stateOf(k) !== hl;
           const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
           const w = st === "en" ? 6 : st === "term" ? 3.5 : 2.6;
           L.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${ST[st].c}" stroke-width="${w}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
@@ -306,23 +410,29 @@
         const fit = fitName(n.label);
         const lp = n.ld[0] ? n.ld[1] / n.ld[0] : 0;
         const badgeW = textW(s.t, 10.5, true) + 16;
-        const subRoom = BW - (n.virtual ? 20 : 28 + badgeW);
-        const sub = n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
+        const W = n.bx1 - n.bx0, board = isBoard(n);
+        const hx = board ? (W - BW) / 2 : 0;          // wide switchgear: name block sits in the middle, under the incomer
+        const subRoom = (board ? BW - 40 : BW) - (n.virtual ? 20 : 28 + badgeW);
+        const sub = board ? fitSub([`${n.cub.length} cubicles · feeds ${n.kids.length}`, `${n.cub.length} cubicles`, `${n.cub.length} cub.`], subRoom) : n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
           : n.ld[0] ? fitSub([`${n.ld[0]} loads · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} loads · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
           : n.kids.length ? fitSub([`feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""}`, `feeds ${n.kids.length}`], subRoom) : fitSub(["no loads listed", "no loads"], subRoom);
         const nameY = fit.lines.length > 1 ? [24, 40] : [30];
-        B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
-          <rect width="${BW}" height="${BH}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
-          <rect width="${BW}" height="6" rx="3" fill="${s.c}"/>
-          <title>${esc(n.label)}</title>
+        B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.bx0},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
+          <rect width="${W}" height="${boxH(n)}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
+          <rect width="${W}" height="6" rx="3" fill="${s.c}"/>
+          <title>${esc(n.label)}</title><g transform="translate(${hx},0)">
           ${fit.lines.map((l, i) => `<text x="10" y="${nameY[i]}" font-size="${fit.size}" font-weight="700" fill="#0f172a">${esc(l)}</text>`).join("")}
           ${n.virtual ? "" : `<rect x="10" y="50" width="${badgeW}" height="17" rx="8.5" fill="${s.c}"/><text x="${10 + badgeW / 2}" y="62.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">${s.t}</text>`}
-          <text x="${n.virtual ? 10 : 18 + badgeW}" y="62.5" font-size="10.5" fill="#64748b">${esc(sub)}</text>
-          ${n.ld[0] ? `<rect x="10" y="${BH - 9}" width="${BW - 20}" height="4" rx="2" fill="#e2e8f0"/><rect x="10" y="${BH - 9}" width="${(BW - 20) * lp}" height="4" rx="2" fill="var(--st-term)"/>` : ""}
-          ${n.kids.length ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>` : ""}
+          <text x="${n.virtual ? 10 : 18 + badgeW}" y="62.5" font-size="10.5" fill="#64748b">${esc(sub)}</text></g>
+          ${n.ld[0] && !board ? `<rect x="10" y="${BH - 9}" width="${BW - 20}" height="4" rx="2" fill="#e2e8f0"/><rect x="10" y="${BH - 9}" width="${(BW - 20) * lp}" height="4" rx="2" fill="var(--st-term)"/>` : ""}
+          ${board ? boardRow(n) : ""}
+          ${n.kids.length ? (board
+            ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${hx + BW - 20}" cy="24" r="11" fill="#fff" stroke="#64748b"/><text x="${hx + BW - 20}" y="29" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`
+            : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`) : ""}
         </g>`);
       }
-      svg.innerHTML = `<g id="vp">${L.join("")}${B.join("")}</g>`;
+      const T = boxes.filter(n => isBoard(n) && !(hl && stateOf(n) !== hl)).map(incomerTags);
+      svg.innerHTML = `<g id="vp">${L.join("")}${B.join("")}${T.join("")}</g>`;
       apply();
       crumbs();
     }
@@ -339,11 +449,11 @@
     function centerOn(n, k) {
       const W = fig.clientWidth, H = fig.clientHeight;
       if (k) view.k = k;
-      view.x = W / 2 - (n.x + BW / 2) * view.k;
-      view.y = Math.min(24, H * 0.3 - (n.y + BH / 2) * view.k); apply();
+      view.x = W / 2 - mid(n) * view.k;
+      view.y = Math.min(24, H * 0.3 - (n.y + boxH(n) / 2) * view.k); apply();
     }
     function resetView() {
-      sel = null; hl = null;
+      sel = null; hl = null; selCub = null;
       for (const n of N.values()) n.open = n.d < 4;
       draw(); chips(); centerOn(N.get("SUBSTATION") || roots[0], 1); closeSide();
       sideBody.innerHTML = '<p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p>';
@@ -359,7 +469,7 @@
     // select a panel: open its path and its own branch, centre it, show details
     function selectNode(n, opts) {
       opts = opts || {};
-      sel = n.id;
+      sel = n.id; selCub = null;
       for (const x of pathTo(n)) x.open = true;
       if (opts.toggle && n.kids.length) n.open = !opts.wasSel || !n.open;
       draw();
@@ -380,8 +490,9 @@
         sideBody.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
           ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
           ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
+          ${isBoard(n) ? cubTable(n) : ""}
           ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
-          ${n.kids.length ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
+          ${n.kids.length && !isBoard(n) ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
           ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
             <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
             <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
@@ -408,15 +519,19 @@
     function suggest() {
       const k = key(q.value);
       hits = k ? [...N.values()].filter(n => !n.virtual && (key(n.label).includes(k) || n.id.includes(k))).slice(0, 12) : [];
+      // cubicles: "MVSG2.5", "MVSG-2.5" or just "2.5"
+      const m = q.value.trim().toUpperCase().match(/^(?:MVSG-?)?(\d+\.\d+)$/);
+      if (m) for (const n of N.values()) if (n.cub) n.cub.forEach((c, i) => { if (c.no === m[1]) hits.unshift(Object.assign(Object.create(n), { _cub: i, _lbl: n.label + " · cubicle " + c.no + (c.dir === "in" ? " (incomer)" : " → " + c.other) })); });
       act = -1;
-      sugg.innerHTML = hits.length ? hits.map((n, i) => `<button type="button" role="option" data-i="${i}">${esc(n.label)} <small>${esc(ST[stateOf(n)].t)} · ${esc(n.a)}</small></button>`).join("")
+      sugg.innerHTML = hits.length ? hits.map((n, i) => `<button type="button" role="option" data-i="${i}">${esc(n._lbl || n.label)} <small>${esc(ST[stateOf(n)].t)} · ${esc(n.a)}</small></button>`).join("")
         : k ? '<div class="muted" style="padding:12px 14px">No panel with that name</div>' : "";
       const open = !!k; sugg.classList.toggle("open", open); q.setAttribute("aria-expanded", String(open));
     }
     function pick(i) {
       const n = hits[i]; if (!n) return;
-      sugg.classList.remove("open"); q.setAttribute("aria-expanded", "false"); q.value = n.label;
+      sugg.classList.remove("open"); q.setAttribute("aria-expanded", "false"); q.value = n._lbl || n.label;
       if (area !== "ALL" && n.a !== area) setArea("ALL");
+      if (n._cub !== undefined) { const b = N.get(n.id); selectNode(b); openCub(b, n._cub); return; }
       selectNode(n);
     }
     q.addEventListener("input", suggest);
@@ -472,13 +587,32 @@
       if (moved) return;
       const t = e.target.closest(".tg");
       if (t) { const n = N.get(t.dataset.id); n.open = !n.open; draw(); return; }
+      const cb = e.target.closest(".cb");
+      if (cb) { openCub(N.get(cb.dataset.id), +cb.dataset.i); $("hint").style.display = "none"; return; }
       const g = e.target.closest(".nd"); if (!g) return;
       const n = N.get(g.dataset.id), wasSel = sel === n.id;
       selectNode(n, { toggle: true, wasSel });
       $("hint").style.display = "none";
     });
     $("crumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) selectNode(N.get(b.dataset.id)); });
-    sideBody.addEventListener("click", e => { const b = e.target.closest(".kids button"); if (b) selectNode(N.get(b.dataset.id)); });
+    sideBody.addEventListener("click", e => {
+      const b = e.target.closest(".kids button"); if (b) { selectNode(N.get(b.dataset.id)); return; }
+      const r = e.target.closest(".cubrow"); if (r) { const n = N.get(r.dataset.id); openCub(n, n.cub.findIndex((c, i) => i === +r.dataset.i)); }
+    });
+    // a cubicle: its panel below gets selected; a cubicle with no panel (incomer, load, spare) shows its cable
+    function openCub(n, i) {
+      if (!n.slots) { sel = n.id; for (const x of pathTo(n)) x.open = true; draw(); }
+      const c = n.cub[i], sl = (n.slots || []).find(s => s.c === c) || { c, k: c.ok && N.get(c.ok) && N.get(c.ok).p === n.id ? N.get(c.ok) : null };
+      if (sl.k && c.dir === "out") { selectNode(sl.k); return; }
+      sel = n.id; selCub = c; for (const x of pathTo(n)) x.open = true; draw();
+      const at = (n.slots || []).find(s => s.c === c) || (c.dir === "in" ? { cx: n.cx, top: true } : sl);      // centre on the cubicle itself (boards can be very wide)
+      if (at.cx !== undefined) {
+        view.k = Math.max(view.k, 0.85);
+        view.x = fig.clientWidth / 2 - at.cx * view.k;
+        view.y = Math.min(24, fig.clientHeight * 0.3 - (at.top ? n.y - SH : n.y + BBH - SH) * view.k); apply();
+      }
+      showCub(n, sl);
+    }
     $("chips").addEventListener("click", e => {
       const b = e.target.closest(".chip"); if (!b) return;
       hl = hl === b.dataset.k ? null : b.dataset.k;
