@@ -246,7 +246,10 @@
       if (cs.some(c => c.l)) return "part";
       return "none";
     }
-    const stateOf = n => (n.virtual || !n.p ? "src" : n.p === "__UNLINKED" && !n.in.length ? "nofeed" : edgeState(n.in));
+    // a source (the Substation) shows Energized as soon as a board it feeds is energized (e.g. MVSG-1)
+    const stateOf = n => (n.virtual ? "src"
+      : !n.p ? ((n.kids || []).some(k => k.in.length && edgeState(k.in) === "en") ? "en" : "src")
+      : n.p === "__UNLINKED" && !n.in.length ? "nofeed" : edgeState(n.in));
     const pathTo = n => { const out = []; let x = n; while (x) { out.unshift(x); x = x.p ? N.get(x.p) : null; } return out; };
 
     function build(data) {
