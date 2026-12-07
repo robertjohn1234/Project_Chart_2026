@@ -5,7 +5,8 @@
     { href: "/cable-status", label: "Cable Status" },
     { href: "/s-curve", label: "S-Curve" },
     { href: "/daily", label: "Daily Activities" },
-    { href: "/categories", label: "LV Categories" }
+    { href: "/categories", label: "LV Categories" },
+    { href: "/sld", label: "Single Line Diagram" }
   ];
 
   // Works with or without ".html" in the address (e.g. /cable-status and /cable-status.html)

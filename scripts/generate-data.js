@@ -4,6 +4,7 @@ const { loadWorkbook, DATA_DIR } = require("./sheets");
 const { generateScurve } = require("./generate-scurve");
 const { generateDaily } = require("./generate-daily");
 const { generateCategories } = require("./generate-categories");
+const { generateSld } = require("./generate-sld");
 
 const OUTPUT_FILE = path.join(DATA_DIR, "dashboard-data.json");
 // The weekly sheet: the new workbook calls it "Weekly Monitoring", the old one "Per week".
@@ -171,6 +172,14 @@ async function main() {
   // And the LV category figures and their history (see generate-categories.js)
   console.log("");
   await generateCategories();
+
+  // And the single line diagram (see generate-sld.js). A problem here never stops the other dashboards.
+  console.log("");
+  try {
+    await generateSld();
+  } catch (error) {
+    console.error("Single line diagram skipped:", error.message);
+  }
 }
 
 main().catch(error => {

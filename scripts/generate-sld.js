@@ -1,0 +1,193 @@
+// Builds data/sld-data.json for the Single Line Diagram page (public/sld.html).
+//
+// SOURCE: the "SLD Data" tab of the Google Sheet (published to the web as CSV, link in scripts/sheets.js).
+//   That tab only copies the MV and Mill LV cables out of Cable Update (see the setup notes in sld.html / chat).
+//   Columns are found by their header names, so their order does not matter:
+//   CABLE TAG, CABLE LAYING, FROM, TERMINATION (from), TO, TERMINATION (to), GROUP, ZONE, STATUS, ENERGIZED (optional)
+//
+// HOW THE DIAGRAM IS MADE
+//   - A "panel" is any name that has at least one outgoing cable (it appears in FROM).
+//   - A cable between two panels is a feeder (a line in the diagram).
+//   - A cable to a name that never feeds anything (motor, device, light...) is a "load" of its panel.
+//   - The tree starts at the Substation; each panel hangs under the first feeder found from the top.
+//     Other feeders into the same panel are listed as "Also fed from".
+//   - Boards with no feeder from the Substation chain are grouped under "No feeder from Substation in list".
+const fs = require("fs");
+const path = require("path");
+const { loadWorkbook, DATA_DIR } = require("./sheets");
+
+const OUTPUT_FILE = path.join(DATA_DIR, "sld-data.json");
+const TAB = "SLD Data";
+const GROUPS = ["MV", "MILL LV"];       // groups drawn (upper case)
+const ROOT = "SUBSTATION";              // top of the diagram (FROM name, any spelling of case)
+const UNLINKED = "__UNLINKED";
+
+function rawValue(cell) {
+  let v = cell.value;
+  if (v && typeof v === "object" && !(v instanceof Date)) {
+    if ("result" in v) v = v.result;
+    else if (Array.isArray(v.richText)) v = v.richText.map(t => t.text).join("");
+    else if ("text" in v) v = v.text;
+  }
+  return v;
+}
+const text = cell => {
+  const v = rawValue(cell);
+  return v === null || v === undefined || typeof v === "object" ? "" : String(v).trim();
+};
+const isTrue = cell => {
+  const v = rawValue(cell);
+  return v === true || String(v).trim().toUpperCase() === "TRUE";
+};
+const headerKey = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+
+// Same panel written differently must become one box:
+//   MVSG-2.1 / MVSG2.2  -> MVSG-2 (cubicles of one switchgear)
+//   ECR1-TR03-STAR / -DELTA -> ECR1-TR03 (two windings of one transformer)
+//   RML+SB.D.01 / RML+SBD01 -> RML+SBD01 (dots and spaces ignored)
+function panelKey(name) {
+  let t = String(name || "").trim().toUpperCase();
+  const m = t.match(/^MVSG-?(\d+)\.(\d+)$/);
+  if (m) return "MVSG-" + m[1];
+  t = t.replace(/-(STAR|DELTA)$/, "");
+  return t.replace(/[.\s]/g, "");
+}
+function panelLabel(name) {
+  const t = String(name || "").trim();
+  const m = t.match(/^MVSG-?(\d+)\.(\d+)$/i);
+  if (m) return "MVSG-" + m[1];
+  return t.replace(/-(STAR|DELTA)$/i, "");
+}
+function areaOf(key) {
+  if (key.startsWith("RML+") || key.startsWith("RL+")) return "RML";
+  if (key.startsWith("CBD+")) return "CBD";
+  if (key.startsWith("FIN+")) return "FIN";
+  return "MV/ECR";
+}
+
+function writeOut(data) {
+  fs.writeFileSync(OUTPUT_FILE, JSON.stringify(data), "utf8");
+}
+
+async function generateSld() {
+  console.log("Reading the single line diagram data...");
+  const workbook = await loadWorkbook("cable");
+  const sheet = workbook && workbook.getWorksheet(TAB);
+  if (!sheet) {
+    console.log(`Tab "${TAB}" not linked in scripts/sheets.js yet, single line diagram skipped.`);
+    if (!fs.existsSync(OUTPUT_FILE)) writeOut({ setup: true, nodes: [] });
+    return;
+  }
+
+  // header row = first row that has "CABLE TAG"
+  let headRow = 0, H = {};
+  for (let r = 1; r <= Math.min(10, sheet.rowCount); r++) {
+    const keys = {};
+    sheet.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => { const k = headerKey(text(cell)); if (k && !(k in keys)) keys[k] = c; });
+    if ("CABLE TAG" in keys) { headRow = r; H = keys; break; }
+  }
+  const col = (...names) => { for (const n of names) if (H[n]) return H[n]; return 0; };
+  const C = {
+    tag: col("CABLE TAG"), laid: col("CABLE LAYING", "LAID"), from: col("FROM"), tf: col("TERMINATION (FROM)", "TERM. FROM"),
+    to: col("TO"), tt: col("TERMINATION (TO)", "TERM. TO"), group: col("GROUP"), status: col("STATUS"), energized: col("ENERGIZED")
+  };
+  const missing = Object.entries(C).filter(([k, v]) => !v && k !== "energized").map(([k]) => k);
+  if (!headRow || missing.length) {
+    throw new Error(`Tab "${TAB}": header row not found or columns missing (${missing.join(", ") || "CABLE TAG"}).`);
+  }
+
+  // read the cables
+  const cables = [];
+  for (let r = headRow + 1; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r);
+    const tag = text(row.getCell(C.tag));
+    if (!tag) continue;
+    const group = text(row.getCell(C.group)).toUpperCase();
+    const status = text(row.getCell(C.status)).toUpperCase();
+    if (!GROUPS.includes(group) || (status && status !== "ACTIVE")) continue;
+    const from = text(row.getCell(C.from)), to = text(row.getCell(C.to));
+    if (!from || !to) continue;
+    cables.push({
+      t: tag, f: from, to, l: isTrue(row.getCell(C.laid)), tf: isTrue(row.getCell(C.tf)), tt: isTrue(row.getCell(C.tt)),
+      e: C.energized ? isTrue(row.getCell(C.energized)) : false
+    });
+  }
+
+  // panels, feeders and loads
+  const panels = new Set(cables.map(c => panelKey(c.f)));
+  const labels = new Map();
+  const vote = (key, name) => {
+    if (!labels.has(key)) labels.set(key, new Map());
+    const m = labels.get(key), l = panelLabel(name);
+    m.set(l, (m.get(l) || 0) + 1);
+  };
+  const feeders = new Map();   // "A|B" -> cables
+  const loads = new Map();     // key -> [count, laid, terminated both ends, energized]
+  for (const c of cables) {
+    const a = panelKey(c.f), b = panelKey(c.to);
+    vote(a, c.f);
+    if (panels.has(b)) {
+      vote(b, c.to);
+      const k = a + "|" + b;
+      if (!feeders.has(k)) feeders.set(k, []);
+      feeders.get(k).push(c);
+    } else {
+      const L = loads.get(a) || [0, 0, 0, 0];
+      L[0]++; L[1] += c.l ? 1 : 0; L[2] += c.tf && c.tt ? 1 : 0; L[3] += c.e ? 1 : 0;
+      loads.set(a, L);
+    }
+  }
+  const kids = new Map();
+  for (const k of feeders.keys()) {
+    const [a, b] = k.split("|");
+    if (a === b) continue;
+    if (!kids.has(a)) kids.set(a, []);
+    kids.get(a).push(b);
+  }
+  const natural = (x, y) => x.localeCompare(y, undefined, { numeric: true });
+  for (const list of kids.values()) list.sort(natural);
+
+  // first feeder from the top = the parent
+  const parent = new Map(), seen = new Set();
+  const walk = start => {
+    const queue = [start];
+    while (queue.length) {
+      const x = queue.shift();
+      for (const y of kids.get(x) || []) if (!seen.has(y)) { seen.add(y); parent.set(y, x); queue.push(y); }
+    }
+  };
+  const rootKey = [...panels].find(k => k === ROOT);
+  if (rootKey) { seen.add(rootKey); walk(rootKey); }
+  // boards not reached: the ones nobody else in that group feeds become the tops of "unlinked" branches
+  const rest = [...panels].filter(k => !seen.has(k)).sort(natural);
+  const fedByRest = new Set(rest.flatMap(k => kids.get(k) || []));
+  for (const k of rest) if (!fedByRest.has(k) && !seen.has(k)) { seen.add(k); parent.set(k, UNLINKED); walk(k); }
+  for (const k of rest) if (!seen.has(k)) { seen.add(k); parent.set(k, UNLINKED); walk(k); }   // closed loops
+
+  const best = key => {
+    const m = labels.get(key);
+    if (!m) return key;
+    return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  };
+  const nodes = [...panels].sort(natural).map(k => {
+    const p = parent.get(k) || null;
+    const also = [...feeders.keys()].filter(f => f.endsWith("|" + k) && f.split("|")[0] !== p)
+      .map(f => ({ from: best(f.split("|")[0]), c: feeders.get(f) }));
+    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0] };
+  });
+  if (rest.length) nodes.push({ id: UNLINKED, label: "No feeder from Substation in list", p: null, a: "MV/ECR", in: [], also: [], ld: [0, 0, 0, 0], virtual: true });
+
+  const tz = "Asia/Manila";
+  const asof = new Date().toLocaleString("en-GB", { timeZone: tz, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  writeOut({ asof, energizedColumn: !!C.energized, cables: cables.length, nodes });
+  console.log(`Single line diagram: ${nodes.length} panels, ${cables.length} cables` + (C.energized ? "" : " (no ENERGIZED column yet)"));
+}
+
+module.exports = { generateSld, panelKey };
+
+if (require.main === module) {
+  generateSld().catch(error => {
+    console.error("Single line diagram conversion failed:", error);
+    process.exitCode = 1;
+  });
+}

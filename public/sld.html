@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PH PERTAMA ISTC | Single Line Diagram</title>
+  <meta name="description" content="PH PERTAMA internal project dashboard: single line diagram from the substation to the LV boards, coloured by cable status.">
+  <link rel="stylesheet" href="/style.css">
+
+  <style>
+    /* Styles used only on this page */
+    :root { --st-none: #9aa3ad; --st-laid: #d48a16; --st-term: #1f64a8; --st-en: #16a34a; }
+    .cards.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .card-sub { font-size: 12px; margin-top: 4px; opacity: 0.7; }
+    .card.en .card-value { color: var(--st-en); }
+
+    .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .tools input[type=search] { height: 40px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 16px; width: min(280px, 100%); }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg button, .mini-btn { font: inherit; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #0f172a; cursor: pointer; box-shadow: none; }
+    .seg button:hover, .mini-btn:hover { background: #f1f5f9; }
+    .seg button[aria-pressed="true"] { background: var(--brand-blue, #0065B2); border-color: var(--brand-blue, #0065B2); color: #fff; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); align-items: center; margin-top: 12px; }
+    .legend i { display: inline-block; width: 28px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+    .legend label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+    .sld-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; margin-top: 20px; }
+    .sld { position: relative; height: min(78vh, 820px); min-height: 440px; padding: 0; overflow: hidden; touch-action: none; cursor: grab;
+      background-color: #fff; background-image: linear-gradient(#eef2f6 1px, transparent 1px), linear-gradient(90deg, #eef2f6 1px, transparent 1px); background-size: 24px 24px; }
+    .sld.drag { cursor: grabbing; }
+    .sld > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .zoom button { width: 44px; height: 44px; padding: 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 20px; box-shadow: none; }
+    .side { max-height: min(78vh, 820px); overflow: auto; }
+    .side h2 { margin: 0 0 4px; font-size: 20px; word-break: break-word; }
+    .side h3 { font-size: 13px; margin: 16px 0 6px; color: var(--muted); }
+    .pill { display: inline-block; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; color: #fff; margin: 4px 0 8px; }
+    .side table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .side td, .side th { padding: 5px 4px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    .side th { color: var(--muted); font-size: 12px; }
+    .ok { color: var(--st-en); font-weight: 800; } .no { color: var(--st-none); }
+    .meter { height: 8px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin: 4px 0 10px; }
+    .meter > span { display: block; height: 100%; background: var(--st-term); }
+    .setup { line-height: 1.6; }
+    .setup code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+
+    @media (max-width: 1100px) { .cards.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .sld-wrap { grid-template-columns: minmax(0, 1fr); } .side { max-height: none; } }
+    @media (max-width: 640px) { .cards.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sld { height: 70vh; } }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <script src="/nav.js"></script>
+
+  <main class="page-shell" id="sldPage">
+    <div class="page-heading">
+      <div>
+        <h1 id="headline">Single Line Diagram</h1>
+        <p class="muted" id="reportDate">Loading the diagram...</p>
+      </div>
+      <button id="refreshButton" type="button">Refresh Data</button>
+    </div>
+
+    <section class="cards five" id="summaryCards"></section>
+
+    <section class="panel">
+      <div class="tools">
+        <input type="search" id="q" placeholder="Find a panel, e.g. SB.M.02" aria-label="Find a panel">
+        <div class="seg" id="areaSeg" role="group" aria-label="Area">
+          <button type="button" data-a="ALL" aria-pressed="true">All</button>
+          <button type="button" data-a="RML" aria-pressed="false">RML</button>
+          <button type="button" data-a="CBD" aria-pressed="false">CBD</button>
+          <button type="button" data-a="FIN" aria-pressed="false">FIN</button>
+        </div>
+        <button type="button" class="mini-btn" id="levelBtn">Down to transformers</button>
+        <button type="button" class="mini-btn" id="expandBtn">Open all</button>
+        <button type="button" class="mini-btn" id="fitBtn">Fit</button>
+      </div>
+      <div class="legend">
+        <span><i style="border-color:var(--st-none);border-top-style:dashed"></i>Not laid</span>
+        <span><i style="border-color:var(--st-laid)"></i>Laid</span>
+        <span><i style="border-color:var(--st-term)"></i>Terminated both ends</span>
+        <span><i style="border-color:var(--st-en);border-top-width:5px"></i>Energized</span>
+        <label id="demoLabel"><input type="checkbox" id="demo"> Preview energized look</label>
+      </div>
+    </section>
+
+    <div class="sld-wrap">
+      <section class="panel sld" id="fig" aria-label="Single line diagram">
+        <svg id="svg" role="img" aria-label="Single line diagram from the substation down to the LV boards"></svg>
+        <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
+      </section>
+      <aside class="panel side" id="side">
+        <p class="muted">Tap a panel to see its feeder cables, what it feeds and how far its loads are.<br>Drag to move, scroll or use + / − to zoom, tap ⊕ / ⊖ under a box to open or close its branch.</p>
+      </aside>
+    </div>
+
+    <p class="muted" id="note" style="margin-top:14px"></p>
+    <p id="status">Connecting to the diagram data...</p>
+    <footer class="footer">PH PERTAMA · Internal Project Dashboard</footer>
+  </main>
+
+  <script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fig = $("fig"), svg = $("svg"), side = $("side");
+    const COL = { none: "var(--st-none)", part: "var(--st-laid)", laid: "var(--st-laid)", term: "var(--st-term)", en: "var(--st-en)", src: "#1e293b" };
+    const TXT = { none: "Feeder not laid", part: "Feeder partly laid", laid: "Laid, not fully terminated", term: "Terminated both ends", en: "Energized", src: "Source" };
+    const BW = 150, BH = 44, CW = 166, RH = 96;     // box size, column step, level step (top to bottom)
+    let N = new Map(), roots = [], boxes = [], size = { w: 1, h: 1 };
+    let demo = false, area = "ALL", query = "", sel = null, D = null, firstLoad = true;
+    const view = { k: 1, x: 20, y: 20 };
+
+    function edgeState(cs) {
+      if (!cs || !cs.length) return "src";
+      const all = k => cs.every(c => c[k]);
+      if (all("e") || (demo && all("tf") && all("tt"))) return "en";
+      if (all("l") && all("tf") && all("tt")) return "term";
+      if (all("l")) return "laid";
+      if (cs.some(c => c.l)) return "part";
+      return "none";
+    }
+    const stateOf = n => (n.virtual || !n.p ? "src" : edgeState(n.in));
+
+    function build(data) {
+      const open = new Map([...N.values()].map(n => [n.id, n.open]));
+      N = new Map(data.nodes.map(n => [n.id, Object.assign({}, n, { kids: [] })]));
+      for (const n of N.values()) if (n.p && N.has(n.p)) N.get(n.p).kids.push(n);
+      for (const n of N.values()) n.kids.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      for (const n of N.values()) { let d = 0, x = n; while (x.p && N.has(x.p)) { d++; x = N.get(x.p); } n.d = d; n.open = open.has(n.id) ? open.get(n.id) : d < 4; }
+      roots = [...N.values()].filter(n => !n.p);
+      roots.sort((a, b) => (a.virtual ? 1 : 0) - (b.virtual ? 1 : 0));
+    }
+
+    function cards(data) {
+      const real = [...N.values()].filter(n => !n.virtual && n.p);
+      const feeders = real.flatMap(n => n.in.concat(n.also.flatMap(a => a.c)));
+      const laid = feeders.filter(c => c.l).length, term = feeders.filter(c => c.l && c.tf && c.tt).length, en = feeders.filter(c => c.e).length;
+      const items = [
+        ["Panels & transformers", real.length, "from the Substation down"],
+        ["Panel feeder cables", feeders.length, data.cables + " MV + Mill LV cables in all"],
+        ["Feeders laid", laid, feeders.length ? Math.round(100 * laid / feeders.length) + "%" : ""],
+        ["Terminated both ends", term, feeders.length ? Math.round(100 * term / feeders.length) + "%" : ""],
+        ["Energized", en, data.energizedColumn ? "from the ENERGIZED ticks" : "ENERGIZED column not added yet"]
+      ];
+      $("summaryCards").innerHTML = items.map(([l, v, s], i) =>
+        `<div class="card${i === 4 ? " en" : ""}"><div class="card-label">${esc(l)}</div><div class="card-value">${Number(v).toLocaleString()}</div><div class="card-sub">${esc(s)}</div></div>`).join("");
+      $("headline").textContent = `Single Line Diagram: ${term} of ${feeders.length} feeders terminated, ${en} energized`;
+      $("reportDate").textContent = "Substation → MV → LV boards, by panel · data from the last update (" + (data.asof || "?") + ")";
+      $("note").textContent = "Feeders are cables between two panels (groups MV and Mill LV, Active only). Cables to motors and devices are shown as loads inside each panel. " +
+        "A panel hangs under the first feeder found from the Substation; other feeders into it are listed as \"Also fed from\" when you tap it." +
+        (data.energizedColumn ? "" : " Energized needs an ENERGIZED tick column in Cable Update; the preview only shows the colour on terminated feeders.");
+      $("demoLabel").style.display = data.energizedColumn ? "none" : "";
+    }
+
+    // area filter + search keep the path down to the matches
+    function matches(n) {
+      if (n.virtual || !n.p) return false;
+      const okA = area === "ALL" || n.a === area;
+      const okQ = !query || n.label.toUpperCase().replace(/[.\s]/g, "").includes(query) || n.id.includes(query);
+      return okA && okQ;
+    }
+    function visibleSet() {
+      const vis = new Set(), filtering = area !== "ALL" || query;
+      for (const n of N.values()) if (!filtering || matches(n)) { let x = n; while (x) { vis.add(x.id); x = x.p ? N.get(x.p) : null; } }
+      if (filtering) for (const id of vis) { const n = N.get(id); if (n.kids.some(k => vis.has(k.id))) n.open = true; }
+      return vis;
+    }
+
+    // tidy tree, top to bottom: y by level, x by leaf order
+    function layout() {
+      const vis = visibleSet(); boxes = []; let col = 0;
+      function place(n) {
+        const ks = n.open ? n.kids.filter(k => vis.has(k.id)) : [];
+        if (!ks.length) n.x = col++ * CW; else { ks.forEach(place); n.x = (ks[0].x + ks[ks.length - 1].x) / 2; }
+        n.y = n.d * RH; n.vk = ks; boxes.push(n);
+      }
+      roots.filter(r => vis.has(r.id)).forEach((r, i) => { if (i) col += 1; place(r); });
+      return { w: col * CW + 20, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
+    }
+
+    function draw() {
+      size = layout();
+      const lines = [], nodes = [];
+      for (const n of boxes) {
+        if (!n.vk.length) continue;
+        const x0 = n.x + BW / 2, yb = n.y + BH + (RH - BH) / 2;   // busbar level under the panel
+        const sts = n.vk.map(k => (k.virtual ? "src" : edgeState(k.in)));
+        lines.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="#1e293b" stroke-width="2"/>`);
+        if (n.vk.length > 1) {
+          const xa = Math.min(...n.vk.map(k => k.x + BW / 2)), xb = Math.max(...n.vk.map(k => k.x + BW / 2));
+          lines.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="#1e293b" stroke-width="3"/>`);
+        }
+        n.vk.forEach((k, i) => {
+          const st = sts[i], c = COL[st], xk = k.x + BW / 2;
+          const dash = st === "none" ? ' stroke-dasharray="6 5"' : st === "part" ? ' stroke-dasharray="10 4"' : "";
+          const w = st === "en" ? 5 : st === "term" ? 3 : 2.2;
+          lines.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${c}" stroke-width="${w}"${dash}/>`);
+          if (k.in.length > 1) lines.push(`<text x="${xk + 5}" y="${yb + 16}" font-size="10.5" fill="#64748b">${k.in.length} cables</text>`);
+        });
+      }
+      for (const n of boxes) {
+        const st = stateOf(n), c = COL[st];
+        const sub = n.ld[0] ? `${n.ld[0]} loads · ${Math.round(100 * n.ld[1] / n.ld[0])}% laid` : n.kids.length ? `${n.kids.length} outgoing panel${n.kids.length > 1 ? "s" : ""}` : "";
+        const hit = query && matches(n), isSel = sel === n.id;
+        const name = n.label.length > 20 ? n.label.slice(0, 19) + "…" : n.label;
+        nodes.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})" style="cursor:pointer">
+          <rect width="${BW}" height="${BH}" rx="6" fill="#fff" stroke="${isSel ? "#0f172a" : hit ? "#2563eb" : "#cbd5e1"}" stroke-width="${isSel || hit ? 2 : 1}"/>
+          <rect width="${BW}" height="5" rx="2" fill="${c}"/>
+          ${st === "en" ? `<circle cx="${BW - 10}" cy="15" r="4" fill="var(--st-en)"/>` : ""}
+          <text x="${BW / 2}" y="22" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f172a">${esc(name)}</text>
+          <text x="${BW / 2}" y="37" font-size="10.5" text-anchor="middle" fill="#64748b">${esc(sub)}</text>
+          ${n.kids.length ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 11}" r="9" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 15}" font-size="13" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>` : ""}
+        </g>`);
+      }
+      svg.innerHTML = `<g id="vp">${lines.join("")}${nodes.join("")}</g>`;
+      apply();
+    }
+    function apply() { const g = $("vp"); if (g) g.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
+    // fits the drawing, but never smaller than readable: a wide drawing starts centred on the Substation, drag to see the rest
+    function fit() {
+      const W = fig.clientWidth, H = fig.clientHeight;
+      view.k = Math.max(0.6, Math.min(1.1, Math.min((W - 40) / size.w, (H - 50) / size.h)));
+      if (size.w * view.k <= W - 40) view.x = (W - size.w * view.k) / 2;
+      else { const top = roots.find(r => !r.virtual && boxes.includes(r)) || boxes[0]; view.x = top ? W / 2 - (top.x + BW / 2) * view.k : 20; }
+      view.y = 24; apply();
+    }
+    function focusOn(n) {
+      const W = fig.clientWidth, H = fig.clientHeight; view.k = Math.max(view.k, 0.85);
+      view.x = W / 2 - (n.x + BW / 2) * view.k; view.y = H / 2 - (n.y + BH / 2) * view.k; apply();
+    }
+
+    const tick = v => (v ? '<span class="ok">✓</span>' : '<span class="no">–</span>');
+    const rows = cs => cs.map(c => `<tr><td>${esc(c.t)}</td><td>${tick(c.l)}</td><td>${tick(c.tf)}</td><td>${tick(c.tt)}</td><td>${tick(c.e)}</td></tr>`).join("");
+    const head = '<thead><tr><th>Cable</th><th>Laid</th><th>Term. from</th><th>Term. to</th><th>Energ.</th></tr></thead>';
+    function showSide(n) {
+      sel = n.id;
+      if (n.virtual) {
+        side.innerHTML = `<h2>${esc(n.label)}</h2><p class="muted">These boards feed others, but no MV / Mill LV cable in Cable Update brings power to them from the Substation chain. Check their incoming cable: missing, in another group, or a FROM / TO spelling difference.</p>`;
+        return;
+      }
+      const st = stateOf(n), par = n.p && N.get(n.p);
+      const lp = n.ld[0] ? Math.round(100 * n.ld[1] / n.ld[0]) : 0, tp = n.ld[0] ? Math.round(100 * n.ld[2] / n.ld[0]) : 0;
+      side.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${COL[st]}">${TXT[st]}</span>
+        ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
+        ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
+        ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
+        ${n.kids.length ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""}</h3><div class="muted">${n.kids.map(k => esc(k.label)).join(", ")}</div>` : ""}
+        ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
+          <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
+          <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
+          ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}` : ""}`;
+    }
+
+    function showSetup() {
+      $("summaryCards").innerHTML = "";
+      $("reportDate").textContent = "Not set up yet";
+      side.innerHTML = `<div class="setup"><h2>Set up the diagram data</h2><ol>
+        <li>In the Google Sheet add a tab <b>SLD Data</b> and in A1 paste:<br><code>=QUERY('Cable Update'!A4:L,"select * where (H='MV' or H='Mill LV') and J='Active'",1)</code></li>
+        <li>File → Share → Publish to web → add <b>SLD Data</b> as CSV.</li>
+        <li>Paste its link in <code>scripts/sheets.js</code> next to "SLD Data", then run update-dashboard.bat.</li></ol></div>`;
+      svg.innerHTML = "";
+    }
+
+    async function refreshData(manual) {
+      const status = $("status");
+      try {
+        if (manual === true) status.textContent = "Loading the diagram...";
+        const res = await fetch("/api/sld", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+        D = data;
+        if (data.setup || !data.nodes || !data.nodes.length) { showSetup(); status.textContent = "Waiting for the SLD Data tab"; return; }
+        build(data); cards(data); draw();
+        if (firstLoad) { fit(); firstLoad = false; }
+        if (sel && N.has(sel)) showSide(N.get(sel));
+        status.textContent = "Connected | Last checked: " + new Date().toLocaleTimeString();
+      } catch (error) {
+        status.textContent = "Error: " + error.message;
+      }
+    }
+
+    // ---- events
+    let drag = null, moved = false;
+    svg.addEventListener("click", e => {
+      if (moved) return;
+      const t = e.target.closest(".tg");
+      if (t) { const n = N.get(t.dataset.id); n.open = !n.open; draw(); return; }
+      const g = e.target.closest(".nd"); if (!g) return;
+      showSide(N.get(g.dataset.id)); draw();
+    });
+    // the pointer is captured only once it really moves, so a plain tap still reaches the panel box
+    fig.addEventListener("pointerdown", e => { if (e.target.closest(".zoom")) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId }; moved = false; });
+    fig.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 5) { moved = true; try { fig.setPointerCapture(drag.id); } catch (x) {} fig.classList.add("drag"); }
+      if (moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; apply(); }
+    });
+    fig.addEventListener("pointerup", () => { drag = null; fig.classList.remove("drag"); setTimeout(() => (moved = false), 0); });
+    const zoomAt = (f, cx, cy) => { const k = Math.max(0.15, Math.min(2.5, view.k * f)); view.x = cx - (cx - view.x) * k / view.k; view.y = cy - (cy - view.y) * k / view.k; view.k = k; apply(); };
+    fig.addEventListener("wheel", e => { e.preventDefault(); const r = fig.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    $("zin").onclick = () => zoomAt(1.25, fig.clientWidth / 2, fig.clientHeight / 2);
+    $("zout").onclick = () => zoomAt(0.8, fig.clientWidth / 2, fig.clientHeight / 2);
+    $("fitBtn").onclick = fit;
+    $("expandBtn").onclick = () => { for (const n of N.values()) n.open = true; draw(); fit(); };
+    $("levelBtn").onclick = () => { for (const n of N.values()) n.open = n.d < 4; draw(); fit(); };
+    $("demo").onchange = e => { demo = e.target.checked; draw(); if (sel && N.has(sel)) showSide(N.get(sel)); };
+    for (const b of document.querySelectorAll("#areaSeg button")) b.addEventListener("click", () => {
+      area = b.dataset.a;
+      for (const x of document.querySelectorAll("#areaSeg button")) x.setAttribute("aria-pressed", String(x === b));
+      if (area === "ALL" && !query) for (const n of N.values()) n.open = n.d < 4;
+      draw(); fit();
+    });
+    let qt = null;
+    $("q").addEventListener("input", e => {
+      clearTimeout(qt);
+      qt = setTimeout(() => {
+        query = e.target.value.toUpperCase().replace(/[.\s]/g, "");
+        if (!query && area === "ALL") for (const n of N.values()) n.open = n.d < 4;
+        draw();
+        const first = query && boxes.find(matches);
+        if (first) { showSide(first); draw(); focusOn(first); } else fit();
+      }, 250);
+    });
+    $("refreshButton").addEventListener("click", () => refreshData(true));
+    const ro = new ResizeObserver(() => { if (D && !D.setup) fit(); }); ro.observe(fig);
+    refreshData();
+  })();
+  </script>
+</body>
+</html>

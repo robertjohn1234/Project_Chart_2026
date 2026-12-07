@@ -18,7 +18,8 @@ const SOURCES = {
     file: "Progress Monitoring Report.xlsx",   // Excel fallback, put it in the data folder
     tabs: {
       "Weekly Monitoring": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=1263376792&single=true&output=csv",   // weekly progress per area (the LIVE column is the latest week)
-      "Cable Summary": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=1989174840&single=true&output=csv"        // totals per zone and the "LV by Category and Area" block
+      "Cable Summary": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=1989174840&single=true&output=csv",     // totals per zone and the "LV by Category and Area" block,
+      "SLD Data": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=999146850&single=true&output=csv"        // single line diagram: MV + Mill LV cables copied from Cable Update (paste its "Publish to web" CSV link here)
     }
   },
   scurve: { file: "scurve_Quickchart.xlsx", tabs: {} },
