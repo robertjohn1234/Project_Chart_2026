@@ -9,44 +9,92 @@
 
   <style>
     /* Styles used only on this page */
-    :root { --st-none: #9aa3ad; --st-laid: #d48a16; --st-term: #1f64a8; --st-en: #16a34a; }
+    :root { --st-none: #8a94a0; --st-part: #c2410c; --st-laid: #d48a16; --st-term: #1f64a8; --st-en: #16a34a; --st-src: #1e293b; }
     .cards.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .card-sub { font-size: 12px; margin-top: 4px; opacity: 0.7; }
+    .card-sub { font-size: 12px; margin-top: 4px; opacity: 0.75; }
     .card.en .card-value { color: var(--st-en); }
 
+    /* toolbar */
     .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .tools input[type=search] { height: 40px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 16px; width: min(280px, 100%); }
+    .search { position: relative; flex: 1 1 260px; max-width: 360px; }
+    .search input { width: 100%; height: 44px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; font-size: 16px; background: #fff; }
+    .search input:focus { outline: 3px solid rgba(0, 101, 178, .25); border-color: var(--brand-blue, #0065B2); }
+    .sugg { position: absolute; z-index: 20; left: 0; right: 0; top: 48px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 23, 42, .15); max-height: 320px; overflow: auto; display: none; }
+    .sugg.open { display: block; }
+    .sugg button { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: #fff; color: #0f172a; border: 0; border-bottom: 1px solid #f1f5f9; border-radius: 0; padding: 11px 14px; box-shadow: none; font-weight: 600; }
+    .sugg button:hover, .sugg button.act { background: #eff6ff; }
+    .sugg small { color: var(--muted); font-weight: 400; }
     .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-    .seg button, .mini-btn { font: inherit; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #0f172a; cursor: pointer; box-shadow: none; }
-    .seg button:hover, .mini-btn:hover { background: #f1f5f9; }
+    .seg button, .tbtn { font: inherit; min-height: 44px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; cursor: pointer; box-shadow: none; font-weight: 600; }
+    .seg button:hover, .tbtn:hover { background: #f1f5f9; }
     .seg button[aria-pressed="true"] { background: var(--brand-blue, #0065B2); border-color: var(--brand-blue, #0065B2); color: #fff; }
-    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); align-items: center; margin-top: 12px; }
-    .legend i { display: inline-block; width: 28px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
-    .legend label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 
-    .sld-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; margin-top: 20px; }
-    .sld { position: relative; height: min(78vh, 820px); min-height: 440px; padding: 0; overflow: hidden; touch-action: none; cursor: grab;
+    /* status chips (legend + highlight) */
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+    .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-weight: 600; font-size: 13.5px; cursor: pointer; box-shadow: none; }
+    .chip:hover { background: #f8fafc; }
+    .chip i { width: 22px; height: 0; border-top: 3px solid var(--c); }
+    .chip.none i { border-top-style: dashed; }
+    .chip b { font-variant-numeric: tabular-nums; }
+    .chip[aria-pressed="true"] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: #f8fafc; }
+    .chips .muted { margin-left: 4px; }
+    .chips label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; color: var(--muted); }
+
+    /* diagram */
+    .sld-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 18px; align-items: start; }
+    .diagram { padding: 0; overflow: hidden; }
+    .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: #f8fafc; min-height: 50px; }
+    .crumbs button { background: none; border: 0; box-shadow: none; color: var(--brand-blue, #0065B2); font-weight: 700; padding: 6px 6px; min-height: 36px; border-radius: 6px; }
+    .crumbs button:hover { background: #e0ecf8; }
+    .crumbs button[aria-current] { color: #0f172a; }
+    .crumbs span { color: #94a3b8; }
+    .sld { position: relative; height: min(72vh, 780px); min-height: 460px; overflow: hidden; touch-action: none; cursor: grab;
       background-color: #fff; background-image: linear-gradient(#eef2f6 1px, transparent 1px), linear-gradient(90deg, #eef2f6 1px, transparent 1px); background-size: 24px 24px; }
     .sld.drag { cursor: grabbing; }
+    /* dragging the diagram must not select (highlight) the text in the boxes */
+    .sld, .sld * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     .sld > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
-    .zoom button { width: 44px; height: 44px; padding: 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 20px; box-shadow: none; }
-    .side { max-height: min(78vh, 820px); overflow: auto; }
-    .side h2 { margin: 0 0 4px; font-size: 20px; word-break: break-word; }
-    .side h3 { font-size: 13px; margin: 16px 0 6px; color: var(--muted); }
+    /* far zoomed out: keep lines and box edges visible, hide text that is too small to read */
+    .sld > svg.far line, .sld > svg.far rect { vector-effect: non-scaling-stroke; }
+    .sld > svg.far line { stroke-width: 1.6px; }
+    .sld > svg.far text, .sld > svg.far .tg { display: none; }
+    .ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .ctl button { width: 44px; height: 44px; padding: 0; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 19px; font-weight: 700; box-shadow: 0 2px 6px rgba(15, 23, 42, .08); }
+    .ctl button:hover { background: #f1f5f9; }
+    .hintbar { position: absolute; left: 12px; bottom: 12px; right: 70px; font-size: 12.5px; color: var(--muted); background: rgba(255, 255, 255, .92); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; pointer-events: none; }
+    .diagram:fullscreen { background: #fff; display: flex; flex-direction: column; }
+    .diagram:fullscreen .sld { height: auto; flex: 1; }
+
+    /* details */
+    .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+    .side h2 { margin: 0 0 4px; font-size: 21px; word-break: break-word; }
+    .side h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); }
     .pill { display: inline-block; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; color: #fff; margin: 4px 0 8px; }
-    .side table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .side td, .side th { padding: 5px 4px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    .side table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .side td, .side th { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
     .side th { color: var(--muted); font-size: 12px; }
-    .ok { color: var(--st-en); font-weight: 800; } .no { color: var(--st-none); }
-    .meter { height: 8px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin: 4px 0 10px; }
+    .side td.c, .side th.c { text-align: center; }
+    .ok { color: var(--st-en); font-weight: 800; } .no { color: #cbd5e1; }
+    .meter { height: 10px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin: 4px 0 10px; }
     .meter > span { display: block; height: 100%; background: var(--st-term); }
+    .kids { display: flex; flex-wrap: wrap; gap: 6px; }
+    .kids button { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; box-shadow: none; padding: 7px 10px; font-weight: 600; font-size: 13px; border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; }
+    .kids button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+    .sideclose { display: none; }
     .setup { line-height: 1.6; }
-    .setup code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+    .setup code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 
     @media (max-width: 1100px) { .cards.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 900px) { .sld-wrap { grid-template-columns: minmax(0, 1fr); } .side { max-height: none; } }
-    @media (max-width: 640px) { .cards.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sld { height: 70vh; } }
+    @media (max-width: 900px) {
+      .sld-wrap { grid-template-columns: minmax(0, 1fr); }
+      /* details become a bottom sheet over the page */
+      .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 50; max-height: 62vh; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(15, 23, 42, .25); transform: translateY(105%); transition: transform .25s ease; }
+      .side.open { transform: none; }
+      .sideclose { display: block; position: sticky; top: 0; margin: -6px 0 8px auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: #f1f5f9; color: #0f172a; box-shadow: none; font-size: 20px; }
+      .side .grab { width: 44px; height: 5px; border-radius: 3px; background: #cbd5e1; margin: -8px auto 6px; }
+    }
+    @media (max-width: 640px) { .cards.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sld { height: 66vh; } .search { max-width: none; } }
+    @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
   </style>
 </head>
 <body>
@@ -66,33 +114,40 @@
 
     <section class="panel">
       <div class="tools">
-        <input type="search" id="q" placeholder="Find a panel, e.g. SB.M.02" aria-label="Find a panel">
+        <div class="search">
+          <input type="search" id="q" placeholder="Find a panel, e.g. SB.M.02" aria-label="Find a panel" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sugg">
+          <div class="sugg" id="sugg" role="listbox"></div>
+        </div>
         <div class="seg" id="areaSeg" role="group" aria-label="Area">
-          <button type="button" data-a="ALL" aria-pressed="true">All</button>
+          <button type="button" data-a="ALL" aria-pressed="true">All areas</button>
           <button type="button" data-a="RML" aria-pressed="false">RML</button>
           <button type="button" data-a="CBD" aria-pressed="false">CBD</button>
           <button type="button" data-a="FIN" aria-pressed="false">FIN</button>
         </div>
-        <button type="button" class="mini-btn" id="levelBtn">Down to transformers</button>
-        <button type="button" class="mini-btn" id="expandBtn">Open all</button>
-        <button type="button" class="mini-btn" id="fitBtn">Fit</button>
+        <button type="button" class="tbtn" id="resetBtn" title="Back to the start: Substation down to the transformers">Reset view</button>
+        <button type="button" class="tbtn" id="expandBtn">Open everything</button>
       </div>
-      <div class="legend">
-        <span><i style="border-color:var(--st-none);border-top-style:dashed"></i>Not laid</span>
-        <span><i style="border-color:var(--st-laid)"></i>Laid</span>
-        <span><i style="border-color:var(--st-term)"></i>Terminated both ends</span>
-        <span><i style="border-color:var(--st-en);border-top-width:5px"></i>Energized</span>
-        <label id="demoLabel"><input type="checkbox" id="demo"> Preview energized look</label>
-      </div>
+      <div class="chips" id="chips" aria-label="Status – tap one to highlight those panels"></div>
     </section>
 
     <div class="sld-wrap">
-      <section class="panel sld" id="fig" aria-label="Single line diagram">
-        <svg id="svg" role="img" aria-label="Single line diagram from the substation down to the LV boards"></svg>
-        <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
+      <section class="panel diagram" id="diagram">
+        <nav class="crumbs" id="crumbs" aria-label="Path from the Substation"></nav>
+        <div class="sld" id="fig" aria-label="Single line diagram">
+          <svg id="svg" role="img" aria-label="Single line diagram from the substation down to the LV boards"></svg>
+          <div class="ctl">
+            <button type="button" id="zin" aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" id="zout" aria-label="Zoom out" title="Zoom out">−</button>
+            <button type="button" id="fitBtn" aria-label="Show the whole open diagram" title="Show all">⤢</button>
+            <button type="button" id="fsBtn" aria-label="Full screen" title="Full screen">⛶</button>
+          </div>
+          <div class="hintbar" id="hint">Tap a panel to open its branch and see its cables · drag to move · pinch or + / − to zoom</div>
+        </div>
       </section>
-      <aside class="panel side" id="side">
-        <p class="muted">Tap a panel to see its feeder cables, what it feeds and how far its loads are.<br>Drag to move, scroll or use + / − to zoom, tap ⊕ / ⊖ under a box to open or close its branch.</p>
+      <aside class="panel side" id="side" aria-live="polite">
+        <div class="grab"></div>
+        <button type="button" class="sideclose" id="sideClose" aria-label="Close details">×</button>
+        <div id="sideBody"><p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p></div>
       </aside>
     </div>
 
@@ -105,13 +160,56 @@
   (function () {
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    const fig = $("fig"), svg = $("svg"), side = $("side");
-    const COL = { none: "var(--st-none)", part: "var(--st-laid)", laid: "var(--st-laid)", term: "var(--st-term)", en: "var(--st-en)", src: "#1e293b" };
-    const TXT = { none: "Feeder not laid", part: "Feeder partly laid", laid: "Laid, not fully terminated", term: "Terminated both ends", en: "Energized", src: "Source" };
-    const BW = 150, BH = 44, CW = 166, RH = 96;     // box size, column step, level step (top to bottom)
+    const fig = $("fig"), svg = $("svg"), side = $("side"), sideBody = $("sideBody");
+    const ST = {
+      none: { c: "var(--st-none)", t: "Not laid", long: "Feeder not laid" },
+      part: { c: "var(--st-part)", t: "Partly laid", long: "Feeder partly laid" },
+      laid: { c: "var(--st-laid)", t: "Laid", long: "Laid, not fully terminated" },
+      term: { c: "var(--st-term)", t: "Terminated", long: "Terminated both ends" },
+      en: { c: "var(--st-en)", t: "Energized", long: "Energized" },
+      src: { c: "var(--st-src)", t: "Source", long: "Source" },
+      nofeed: { c: "#7c3aed", t: "No feeder", long: "No incoming feeder in the list" }
+    };
+    const BW = 184, BH = 82, CW = 202, RH = 140;     // box size, column step, level step
+    // text fitting: measured with the same font as the page, so nothing runs past the box edge
+    const ctx = document.createElement("canvas").getContext("2d");
+    const textW = (t, size, bold) => { ctx.font = (bold ? "700 " : "400 ") + size + "px Arial, Helvetica, sans-serif"; return ctx.measureText(t).width; };
+    const fitCache = new Map();
+    // a name gets 1 line (font 13.5 → 11.5) or 2 lines, broken at a space or "-" (e.g. "RML+SB.D.12-HPP.03" / "(EDO_1,3,5,7)")
+    function fitName(label) {
+      if (fitCache.has(label)) return fitCache.get(label);
+      const room = BW - 20; let out = null;
+      for (const sz of [13.5, 12.5, 11.5]) if (textW(label, sz, true) <= room) { out = { size: sz, lines: [label] }; break; }
+      if (!out) {
+        const cuts = [];
+        for (let i = 1; i < label.length; i++) if (label[i] === " " || label[i - 1] === "-") cuts.push(i);
+        let best = null;
+        for (const sz of [12.5, 11.5, 10.5]) {
+          for (const i of cuts) {
+            const a = label.slice(0, i).trim(), b = label.slice(i).trim();
+            if (textW(a, sz, true) <= room && textW(b, sz, true) <= room) {
+              const score = Math.abs(a.length - b.length) - (b[0] === "(" ? 100 : 0);   // prefer "NAME" / "(EDO_…)"
+              if (!best || score < best.score) best = { size: sz, lines: [a, b], score };
+            }
+          }
+          if (best) break;
+        }
+        if (!best) {                                     // no good break: cut the second line short
+          let a = label, b = "";
+          while (textW(a, 10.5, true) > room) { b = a.slice(-1) + b; a = a.slice(0, -1); }
+          while (b && textW(b + "…", 10.5, true) > room) b = b.slice(0, -1);
+          best = { size: 10.5, lines: [a, b && b !== label.slice(a.length) ? b + "…" : b] };
+        }
+        out = best;
+      }
+      fitCache.set(label, out); return out;
+    }
+    // the grey line after the badge: long form if it fits, then shorter forms
+    function fitSub(options, room) { for (const t of options) if (textW(t, 10.5, false) <= room) return t; return ""; }
     let N = new Map(), roots = [], boxes = [], size = { w: 1, h: 1 };
-    let demo = false, area = "ALL", query = "", sel = null, D = null, firstLoad = true;
+    let demo = false, area = "ALL", sel = null, hl = null, D = null, firstLoad = true;
     const view = { k: 1, x: 20, y: 20 };
+    const MINZ = 0.03;   // smallest zoom: low enough to fit the whole tree on screen
 
     function edgeState(cs) {
       if (!cs || !cs.length) return "src";
@@ -122,146 +220,301 @@
       if (cs.some(c => c.l)) return "part";
       return "none";
     }
-    const stateOf = n => (n.virtual || !n.p ? "src" : edgeState(n.in));
+    const stateOf = n => (n.virtual || !n.p ? "src" : n.p === "__UNLINKED" && !n.in.length ? "nofeed" : edgeState(n.in));
+    const pathTo = n => { const out = []; let x = n; while (x) { out.unshift(x); x = x.p ? N.get(x.p) : null; } return out; };
 
     function build(data) {
       const open = new Map([...N.values()].map(n => [n.id, n.open]));
       N = new Map(data.nodes.map(n => [n.id, Object.assign({}, n, { kids: [] })]));
       for (const n of N.values()) if (n.p && N.has(n.p)) N.get(n.p).kids.push(n);
       for (const n of N.values()) n.kids.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-      for (const n of N.values()) { let d = 0, x = n; while (x.p && N.has(x.p)) { d++; x = N.get(x.p); } n.d = d; n.open = open.has(n.id) ? open.get(n.id) : d < 4; }
-      roots = [...N.values()].filter(n => !n.p);
-      roots.sort((a, b) => (a.virtual ? 1 : 0) - (b.virtual ? 1 : 0));
+      for (const n of N.values()) { n.d = pathTo(n).length - 1; n.open = open.has(n.id) ? open.get(n.id) : n.d < 4; }
+      roots = [...N.values()].filter(n => !n.p).sort((a, b) => (a.virtual ? 1 : 0) - (b.virtual ? 1 : 0));
     }
 
     function cards(data) {
       const real = [...N.values()].filter(n => !n.virtual && n.p);
       const feeders = real.flatMap(n => n.in.concat(n.also.flatMap(a => a.c)));
       const laid = feeders.filter(c => c.l).length, term = feeders.filter(c => c.l && c.tf && c.tt).length, en = feeders.filter(c => c.e).length;
+      const pc = v => (feeders.length ? Math.round(100 * v / feeders.length) + "% of feeders" : "");
       const items = [
         ["Panels & transformers", real.length, "from the Substation down"],
         ["Panel feeder cables", feeders.length, data.cables + " MV + Mill LV cables in all"],
-        ["Feeders laid", laid, feeders.length ? Math.round(100 * laid / feeders.length) + "%" : ""],
-        ["Terminated both ends", term, feeders.length ? Math.round(100 * term / feeders.length) + "%" : ""],
-        ["Energized", en, data.energizedColumn ? "from the ENERGIZED ticks" : "ENERGIZED column not added yet"]
+        ["Feeders laid", laid, pc(laid)],
+        ["Terminated both ends", term, pc(term)],
+        ["Energized", en, data.energizedColumn ? pc(en) : "ENERGIZED column not added yet"]
       ];
       $("summaryCards").innerHTML = items.map(([l, v, s], i) =>
         `<div class="card${i === 4 ? " en" : ""}"><div class="card-label">${esc(l)}</div><div class="card-value">${Number(v).toLocaleString()}</div><div class="card-sub">${esc(s)}</div></div>`).join("");
       $("headline").textContent = `Single Line Diagram: ${term} of ${feeders.length} feeders terminated, ${en} energized`;
-      $("reportDate").textContent = "Substation → MV → LV boards, by panel · data from the last update (" + (data.asof || "?") + ")";
-      $("note").textContent = "Feeders are cables between two panels (groups MV and Mill LV, Active only). Cables to motors and devices are shown as loads inside each panel. " +
-        "A panel hangs under the first feeder found from the Substation; other feeders into it are listed as \"Also fed from\" when you tap it." +
-        (data.energizedColumn ? "" : " Energized needs an ENERGIZED tick column in Cable Update; the preview only shows the colour on terminated feeders.");
-      $("demoLabel").style.display = data.energizedColumn ? "none" : "";
+      $("reportDate").textContent = "Substation → MV → LV boards · data from the last update (" + (data.asof || "?") + ")";
+      $("note").textContent = "Feeders are cables between two panels (MV and Mill LV, Active only). Cables to motors and devices are counted as loads inside each panel. " +
+        "A panel sits under the first feeder found from the Substation; any other feeder into it is listed as \"Also fed from\"." +
+        (data.energizedColumn ? "" : " Energized comes from an ENERGIZED tick per cable in Cable Update (not added yet).");
+      chips();
     }
 
-    // area filter + search keep the path down to the matches
-    function matches(n) {
-      if (n.virtual || !n.p) return false;
-      const okA = area === "ALL" || n.a === area;
-      const okQ = !query || n.label.toUpperCase().replace(/[.\s]/g, "").includes(query) || n.id.includes(query);
-      return okA && okQ;
-    }
-    function visibleSet() {
-      const vis = new Set(), filtering = area !== "ALL" || query;
-      for (const n of N.values()) if (!filtering || matches(n)) { let x = n; while (x) { vis.add(x.id); x = x.p ? N.get(x.p) : null; } }
-      if (filtering) for (const id of vis) { const n = N.get(id); if (n.kids.some(k => vis.has(k.id))) n.open = true; }
-      return vis;
+    function chips() {
+      const count = { none: 0, part: 0, laid: 0, term: 0, en: 0 };
+      for (const n of N.values()) { const s = stateOf(n); if (s in count) count[s]++; }
+      const order = ["none", "part", "laid", "term", "en"];
+      count.nofeed = [...N.values()].filter(n => stateOf(n) === "nofeed").length;
+      if (count.nofeed) order.push("nofeed");
+      $("chips").innerHTML = order.map(k =>
+        `<button type="button" class="chip ${k}" data-k="${k}" aria-pressed="${hl === k}" style="--c:${ST[k].c}"><i></i>${ST[k].t} <b>${count[k]}</b></button>`).join("") +
+        `<span class="muted">panels · tap to highlight</span>` +
+        (D && !D.energizedColumn ? `<label><input type="checkbox" id="demo"${demo ? " checked" : ""}> Preview energized look</label>` : "");
+      const dm = $("demo"); if (dm) dm.onchange = e => { demo = e.target.checked; chips(); draw(); if (sel) showSide(N.get(sel), false); };
     }
 
-    // tidy tree, top to bottom: y by level, x by leaf order
+    // area filter keeps the path down to that area's panels
+    function inArea(n) { return area === "ALL" || n.virtual || !n.p || n.a === area || n.kids.some(inArea); }
+
     function layout() {
-      const vis = visibleSet(); boxes = []; let col = 0;
+      boxes = []; let col = 0;
       function place(n) {
-        const ks = n.open ? n.kids.filter(k => vis.has(k.id)) : [];
+        const ks = n.open ? n.kids.filter(inArea) : [];
         if (!ks.length) n.x = col++ * CW; else { ks.forEach(place); n.x = (ks[0].x + ks[ks.length - 1].x) / 2; }
         n.y = n.d * RH; n.vk = ks; boxes.push(n);
       }
-      roots.filter(r => vis.has(r.id)).forEach((r, i) => { if (i) col += 1; place(r); });
-      return { w: col * CW + 20, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
+      roots.filter(inArea).forEach((r, i) => { if (i) col += 1; place(r); });
+      return { w: col * CW, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
     }
 
     function draw() {
       size = layout();
-      const lines = [], nodes = [];
+      const L = [], B = [];
+      const onPath = new Set(sel && N.has(sel) ? pathTo(N.get(sel)).map(n => n.id) : []);
       for (const n of boxes) {
         if (!n.vk.length) continue;
-        const x0 = n.x + BW / 2, yb = n.y + BH + (RH - BH) / 2;   // busbar level under the panel
-        const sts = n.vk.map(k => (k.virtual ? "src" : edgeState(k.in)));
-        lines.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="#1e293b" stroke-width="2"/>`);
+        const x0 = n.x + BW / 2, yb = n.y + BH + (RH - BH) / 2;
+        L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="#1e293b" stroke-width="2.5"/>`);
         if (n.vk.length > 1) {
-          const xa = Math.min(...n.vk.map(k => k.x + BW / 2)), xb = Math.max(...n.vk.map(k => k.x + BW / 2));
-          lines.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="#1e293b" stroke-width="3"/>`);
+          const xa = n.vk[0].x + BW / 2, xb = n.vk[n.vk.length - 1].x + BW / 2;
+          L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`);
         }
-        n.vk.forEach((k, i) => {
-          const st = sts[i], c = COL[st], xk = k.x + BW / 2;
-          const dash = st === "none" ? ' stroke-dasharray="6 5"' : st === "part" ? ' stroke-dasharray="10 4"' : "";
-          const w = st === "en" ? 5 : st === "term" ? 3 : 2.2;
-          lines.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${c}" stroke-width="${w}"${dash}/>`);
-          if (k.in.length > 1) lines.push(`<text x="${xk + 5}" y="${yb + 16}" font-size="10.5" fill="#64748b">${k.in.length} cables</text>`);
-        });
+        for (const k of n.vk) {
+          const st = k.virtual ? "src" : edgeState(k.in), xk = k.x + BW / 2, fade = hl && stateOf(k) !== hl;
+          const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+          const w = st === "en" ? 6 : st === "term" ? 3.5 : 2.6;
+          L.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${ST[st].c}" stroke-width="${w}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+          if (k.in.length > 1) L.push(`<text x="${xk + 6}" y="${yb + 18}" font-size="11" fill="#64748b">${k.in.length} cables</text>`);
+        }
       }
       for (const n of boxes) {
-        const st = stateOf(n), c = COL[st];
-        const sub = n.ld[0] ? `${n.ld[0]} loads · ${Math.round(100 * n.ld[1] / n.ld[0])}% laid` : n.kids.length ? `${n.kids.length} outgoing panel${n.kids.length > 1 ? "s" : ""}` : "";
-        const hit = query && matches(n), isSel = sel === n.id;
-        const name = n.label.length > 20 ? n.label.slice(0, 19) + "…" : n.label;
-        nodes.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})" style="cursor:pointer">
-          <rect width="${BW}" height="${BH}" rx="6" fill="#fff" stroke="${isSel ? "#0f172a" : hit ? "#2563eb" : "#cbd5e1"}" stroke-width="${isSel || hit ? 2 : 1}"/>
-          <rect width="${BW}" height="5" rx="2" fill="${c}"/>
-          ${st === "en" ? `<circle cx="${BW - 10}" cy="15" r="4" fill="var(--st-en)"/>` : ""}
-          <text x="${BW / 2}" y="22" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f172a">${esc(name)}</text>
-          <text x="${BW / 2}" y="37" font-size="10.5" text-anchor="middle" fill="#64748b">${esc(sub)}</text>
-          ${n.kids.length ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 11}" r="9" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 15}" font-size="13" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>` : ""}
+        const st = stateOf(n), s = ST[st], isSel = sel === n.id, fade = hl && st !== hl && !n.virtual;
+        const fit = fitName(n.label);
+        const lp = n.ld[0] ? n.ld[1] / n.ld[0] : 0;
+        const badgeW = textW(s.t, 10.5, true) + 16;
+        const subRoom = BW - (n.virtual ? 20 : 28 + badgeW);
+        const sub = n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
+          : n.ld[0] ? fitSub([`${n.ld[0]} loads · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} loads · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
+          : n.kids.length ? fitSub([`feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""}`, `feeds ${n.kids.length}`], subRoom) : fitSub(["no loads listed", "no loads"], subRoom);
+        const nameY = fit.lines.length > 1 ? [24, 40] : [30];
+        B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
+          <rect width="${BW}" height="${BH}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
+          <rect width="${BW}" height="6" rx="3" fill="${s.c}"/>
+          <title>${esc(n.label)}</title>
+          ${fit.lines.map((l, i) => `<text x="10" y="${nameY[i]}" font-size="${fit.size}" font-weight="700" fill="#0f172a">${esc(l)}</text>`).join("")}
+          ${n.virtual ? "" : `<rect x="10" y="50" width="${badgeW}" height="17" rx="8.5" fill="${s.c}"/><text x="${10 + badgeW / 2}" y="62.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">${s.t}</text>`}
+          <text x="${n.virtual ? 10 : 18 + badgeW}" y="62.5" font-size="10.5" fill="#64748b">${esc(sub)}</text>
+          ${n.ld[0] ? `<rect x="10" y="${BH - 9}" width="${BW - 20}" height="4" rx="2" fill="#e2e8f0"/><rect x="10" y="${BH - 9}" width="${(BW - 20) * lp}" height="4" rx="2" fill="var(--st-term)"/>` : ""}
+          ${n.kids.length ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>` : ""}
         </g>`);
       }
-      svg.innerHTML = `<g id="vp">${lines.join("")}${nodes.join("")}</g>`;
+      svg.innerHTML = `<g id="vp">${L.join("")}${B.join("")}</g>`;
       apply();
+      crumbs();
     }
-    function apply() { const g = $("vp"); if (g) g.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
-    // fits the drawing, but never smaller than readable: a wide drawing starts centred on the Substation, drag to see the rest
-    function fit() {
-      const W = fig.clientWidth, H = fig.clientHeight;
-      view.k = Math.max(0.6, Math.min(1.1, Math.min((W - 40) / size.w, (H - 50) / size.h)));
-      if (size.w * view.k <= W - 40) view.x = (W - size.w * view.k) / 2;
-      else { const top = roots.find(r => !r.virtual && boxes.includes(r)) || boxes[0]; view.x = top ? W / 2 - (top.x + BW / 2) * view.k : 20; }
-      view.y = 24; apply();
-    }
-    function focusOn(n) {
-      const W = fig.clientWidth, H = fig.clientHeight; view.k = Math.max(view.k, 0.85);
-      view.x = W / 2 - (n.x + BW / 2) * view.k; view.y = H / 2 - (n.y + BH / 2) * view.k; apply();
+    function apply() {
+      const g = $("vp"); if (g) g.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+      svg.classList.toggle("far", view.k < 0.3);
     }
 
-    const tick = v => (v ? '<span class="ok">✓</span>' : '<span class="no">–</span>');
-    const rows = cs => cs.map(c => `<tr><td>${esc(c.t)}</td><td>${tick(c.l)}</td><td>${tick(c.tf)}</td><td>${tick(c.tt)}</td><td>${tick(c.e)}</td></tr>`).join("");
-    const head = '<thead><tr><th>Cable</th><th>Laid</th><th>Term. from</th><th>Term. to</th><th>Energ.</th></tr></thead>';
-    function showSide(n) {
-      sel = n.id;
-      if (n.virtual) {
-        side.innerHTML = `<h2>${esc(n.label)}</h2><p class="muted">These boards feed others, but no MV / Mill LV cable in Cable Update brings power to them from the Substation chain. Check their incoming cable: missing, in another group, or a FROM / TO spelling difference.</p>`;
-        return;
-      }
-      const st = stateOf(n), par = n.p && N.get(n.p);
-      const lp = n.ld[0] ? Math.round(100 * n.ld[1] / n.ld[0]) : 0, tp = n.ld[0] ? Math.round(100 * n.ld[2] / n.ld[0]) : 0;
-      side.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${COL[st]}">${TXT[st]}</span>
-        ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
-        ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
-        ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
-        ${n.kids.length ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""}</h3><div class="muted">${n.kids.map(k => esc(k.label)).join(", ")}</div>` : ""}
-        ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
-          <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
-          <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
-          ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}` : ""}`;
+    function fitAll() {
+      const W = fig.clientWidth, H = fig.clientHeight;
+      view.k = Math.max(MINZ, Math.min(1, Math.min((W - 80) / size.w, (H - 40) / size.h)));
+      view.x = size.w * view.k <= W - 80 ? (W - 60 - size.w * view.k) / 2 : 20; view.y = 20; apply();
     }
+    function centerOn(n, k) {
+      const W = fig.clientWidth, H = fig.clientHeight;
+      if (k) view.k = k;
+      view.x = W / 2 - (n.x + BW / 2) * view.k;
+      view.y = Math.min(24, H * 0.3 - (n.y + BH / 2) * view.k); apply();
+    }
+    function resetView() {
+      sel = null; hl = null;
+      for (const n of N.values()) n.open = n.d < 4;
+      draw(); chips(); centerOn(N.get("SUBSTATION") || roots[0], 1); closeSide();
+      sideBody.innerHTML = '<p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p>';
+    }
+
+    function crumbs() {
+      const c = $("crumbs");
+      if (!sel || !N.has(sel)) { c.innerHTML = '<span class="muted" style="color:var(--muted)">Path: tap a panel to see where it is fed from</span>'; return; }
+      c.innerHTML = pathTo(N.get(sel)).map((n, i, a) =>
+        `${i ? "<span>›</span>" : ""}<button type="button" data-id="${esc(n.id)}"${i === a.length - 1 ? ' aria-current="true"' : ""}>${esc(n.label)}</button>`).join("");
+    }
+
+    // select a panel: open its path and its own branch, centre it, show details
+    function selectNode(n, opts) {
+      opts = opts || {};
+      sel = n.id;
+      for (const x of pathTo(n)) x.open = true;
+      if (opts.toggle && n.kids.length) n.open = !opts.wasSel || !n.open;
+      draw();
+      centerOn(n, Math.max(view.k, 0.85));
+      showSide(n, true);
+    }
+
+    const tick = v => (v ? '<span class="ok">✓</span>' : '<span class="no">●</span>');
+    const rows = cs => cs.map(c => `<tr><td>${esc(c.t)}</td><td class="c">${tick(c.l)}</td><td class="c">${tick(c.tf)}</td><td class="c">${tick(c.tt)}</td><td class="c">${tick(c.e)}</td></tr>`).join("");
+    const head = '<thead><tr><th>Cable</th><th class="c">Laid</th><th class="c">Term. from</th><th class="c">Term. to</th><th class="c">Energized</th></tr></thead>';
+    function showSide(n, open) {
+      if (n.virtual) {
+        sideBody.innerHTML = `<h2>${esc(n.label)}</h2><p class="muted">These boards feed others, but no MV / Mill LV cable in Cable Update brings power to them from the Substation chain. Check their incoming cable: missing, in another group, or spelled differently in FROM / TO.</p>
+          <h3>Boards to check</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>`;
+      } else {
+        const st = stateOf(n), par = n.p && N.get(n.p);
+        const lp = n.ld[0] ? Math.round(100 * n.ld[1] / n.ld[0]) : 0, tp = n.ld[0] ? Math.round(100 * n.ld[2] / n.ld[0]) : 0;
+        sideBody.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
+          ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
+          ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
+          ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
+          ${n.kids.length ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
+          ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
+            <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
+            <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
+            ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}` : ""}`;
+      }
+      if (open) side.classList.add("open");
+    }
+    function closeSide() { side.classList.remove("open"); }
+    // list of the panels with one status (from the chips) – tap one to go there
+    function showList(k) {
+      const list = [...N.values()].filter(n => stateOf(n) === k && (area === "ALL" || n.a === area))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      sideBody.innerHTML = `<h2>${esc(ST[k].long)}</h2><span class="pill" style="background:${ST[k].c}">${list.length} panel${list.length === 1 ? "" : "s"}</span>
+        <p class="muted">Highlighted in the diagram. Tap a name to go to it; tap the chip again to clear.</p>
+        <div class="kids">${list.map(n => `<button type="button" data-id="${esc(n.id)}" style="--c:${ST[k].c}"><i></i>${esc(n.label)}</button>`).join("") || '<span class="muted">None</span>'}</div>`;
+      side.classList.add("open");
+      return list.find(n => boxes.includes(n));
+    }
+
+    // ---- search with suggestions
+    const q = $("q"), sugg = $("sugg");
+    let hits = [], act = -1;
+    const key = s => s.toUpperCase().replace(/[.\s_-]/g, "");
+    function suggest() {
+      const k = key(q.value);
+      hits = k ? [...N.values()].filter(n => !n.virtual && (key(n.label).includes(k) || n.id.includes(k))).slice(0, 12) : [];
+      act = -1;
+      sugg.innerHTML = hits.length ? hits.map((n, i) => `<button type="button" role="option" data-i="${i}">${esc(n.label)} <small>${esc(ST[stateOf(n)].t)} · ${esc(n.a)}</small></button>`).join("")
+        : k ? '<div class="muted" style="padding:12px 14px">No panel with that name</div>' : "";
+      const open = !!k; sugg.classList.toggle("open", open); q.setAttribute("aria-expanded", String(open));
+    }
+    function pick(i) {
+      const n = hits[i]; if (!n) return;
+      sugg.classList.remove("open"); q.setAttribute("aria-expanded", "false"); q.value = n.label;
+      if (area !== "ALL" && n.a !== area) setArea("ALL");
+      selectNode(n);
+    }
+    q.addEventListener("input", suggest);
+    q.addEventListener("focus", () => { if (q.value) suggest(); });
+    q.addEventListener("keydown", e => {
+      if (!sugg.classList.contains("open")) return;
+      const btns = [...sugg.querySelectorAll("button")];
+      if (e.key === "ArrowDown") { act = Math.min(btns.length - 1, act + 1); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { act = Math.max(0, act - 1); e.preventDefault(); }
+      else if (e.key === "Enter") { pick(act < 0 ? 0 : act); e.preventDefault(); return; }
+      else if (e.key === "Escape") { sugg.classList.remove("open"); return; }
+      btns.forEach((b, i) => b.classList.toggle("act", i === act));
+    });
+    sugg.addEventListener("click", e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); });
+    document.addEventListener("click", e => { if (!e.target.closest(".search")) sugg.classList.remove("open"); });
+
+    // ---- pan, pinch and zoom (a plain tap still reaches the panel box)
+    const pts = new Map(); let drag = null, moved = false, pinch = null;
+    fig.addEventListener("pointerdown", e => {
+      if (e.target.closest(".ctl")) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], r = fig.getBoundingClientRect();
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top, vx: view.x, vy: view.y };
+        moved = true; drag = null;
+      } else {
+        drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId }; moved = false;
+        if (e.pointerType === "mouse") e.preventDefault();        // stops the browser starting a text selection
+      }
+    });
+    fig.addEventListener("pointermove", e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) {
+        const [a, b] = [...pts.values()], k = Math.max(MINZ, Math.min(2.5, pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+        view.x = pinch.cx - (pinch.cx - pinch.vx) * k / pinch.k; view.y = pinch.cy - (pinch.cy - pinch.vy) * k / pinch.k; view.k = k; apply(); return;
+      }
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 6) {
+        moved = true; try { fig.setPointerCapture(drag.id); } catch (x) {} fig.classList.add("drag");
+        try { window.getSelection().removeAllRanges(); } catch (x) {}
+      }
+      if (moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; apply(); }
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { drag = null; fig.classList.remove("drag"); setTimeout(() => (moved = false), 0); } };
+    fig.addEventListener("pointerup", up); fig.addEventListener("pointercancel", up);
+    const zoomAt = (f, cx, cy) => { const k = Math.max(MINZ, Math.min(2.5, view.k * f)); view.x = cx - (cx - view.x) * k / view.k; view.y = cy - (cy - view.y) * k / view.k; view.k = k; apply(); };
+    fig.addEventListener("wheel", e => { e.preventDefault(); const r = fig.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+
+    // ---- clicks
+    svg.addEventListener("click", e => {
+      if (moved) return;
+      const t = e.target.closest(".tg");
+      if (t) { const n = N.get(t.dataset.id); n.open = !n.open; draw(); return; }
+      const g = e.target.closest(".nd"); if (!g) return;
+      const n = N.get(g.dataset.id), wasSel = sel === n.id;
+      selectNode(n, { toggle: true, wasSel });
+      $("hint").style.display = "none";
+    });
+    $("crumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) selectNode(N.get(b.dataset.id)); });
+    sideBody.addEventListener("click", e => { const b = e.target.closest(".kids button"); if (b) selectNode(N.get(b.dataset.id)); });
+    $("chips").addEventListener("click", e => {
+      const b = e.target.closest(".chip"); if (!b) return;
+      hl = hl === b.dataset.k ? null : b.dataset.k;
+      if (hl) for (const n of N.values()) if (stateOf(n) === hl) for (const x of pathTo(n)) if (x !== n) x.open = true;
+      chips(); draw();
+      if (hl) { const first = showList(hl); if (first) centerOn(first, Math.max(view.k, 0.85)); }
+    });
+    $("sideClose").onclick = closeSide;
+    $("zin").onclick = () => zoomAt(1.25, fig.clientWidth / 2, fig.clientHeight / 2);
+    $("zout").onclick = () => zoomAt(0.8, fig.clientWidth / 2, fig.clientHeight / 2);
+    $("fitBtn").onclick = fitAll;
+    $("fsBtn").onclick = () => {
+      const el = $("diagram");
+      try { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen(); } catch (x) {}
+    };
+    document.addEventListener("fullscreenchange", () => setTimeout(fitAll, 120));
+    $("resetBtn").onclick = resetView;
+    $("expandBtn").onclick = () => { for (const n of N.values()) n.open = true; draw(); fitAll(); };
+    function setArea(a) {
+      area = a;
+      for (const x of document.querySelectorAll("#areaSeg button")) x.setAttribute("aria-pressed", String(x.dataset.a === a));
+    }
+    for (const b of document.querySelectorAll("#areaSeg button")) b.addEventListener("click", () => {
+      setArea(b.dataset.a);
+      if (area !== "ALL") for (const n of N.values()) if (n.a === area) for (const x of pathTo(n)) if (x !== n) x.open = true;
+      draw(); if (area === "ALL") centerOn(N.get("SUBSTATION") || roots[0], 1); else fitAll();
+    });
 
     function showSetup() {
-      $("summaryCards").innerHTML = "";
+      $("summaryCards").innerHTML = ""; $("chips").innerHTML = "";
       $("reportDate").textContent = "Not set up yet";
-      side.innerHTML = `<div class="setup"><h2>Set up the diagram data</h2><ol>
+      sideBody.innerHTML = `<div class="setup"><h2>Set up the diagram data</h2><ol>
         <li>In the Google Sheet add a tab <b>SLD Data</b> and in A1 paste:<br><code>=QUERY('Cable Update'!A4:L,"select * where (H='MV' or H='Mill LV') and J='Active'",1)</code></li>
         <li>File → Share → Publish to web → add <b>SLD Data</b> as CSV.</li>
         <li>Paste its link in <code>scripts/sheets.js</code> next to "SLD Data", then run update-dashboard.bat.</li></ol></div>`;
-      svg.innerHTML = "";
+      svg.innerHTML = ""; side.classList.add("open");
     }
 
     async function refreshData(manual) {
@@ -274,59 +527,14 @@
         D = data;
         if (data.setup || !data.nodes || !data.nodes.length) { showSetup(); status.textContent = "Waiting for the SLD Data tab"; return; }
         build(data); cards(data); draw();
-        if (firstLoad) { fit(); firstLoad = false; }
-        if (sel && N.has(sel)) showSide(N.get(sel));
+        if (firstLoad) { centerOn(N.get("SUBSTATION") || roots[0], 1); firstLoad = false; }
+        if (sel && N.has(sel)) showSide(N.get(sel), false);
         status.textContent = "Connected | Last checked: " + new Date().toLocaleTimeString();
       } catch (error) {
         status.textContent = "Error: " + error.message;
       }
     }
-
-    // ---- events
-    let drag = null, moved = false;
-    svg.addEventListener("click", e => {
-      if (moved) return;
-      const t = e.target.closest(".tg");
-      if (t) { const n = N.get(t.dataset.id); n.open = !n.open; draw(); return; }
-      const g = e.target.closest(".nd"); if (!g) return;
-      showSide(N.get(g.dataset.id)); draw();
-    });
-    // the pointer is captured only once it really moves, so a plain tap still reaches the panel box
-    fig.addEventListener("pointerdown", e => { if (e.target.closest(".zoom")) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId }; moved = false; });
-    fig.addEventListener("pointermove", e => {
-      if (!drag) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!moved && Math.abs(dx) + Math.abs(dy) > 5) { moved = true; try { fig.setPointerCapture(drag.id); } catch (x) {} fig.classList.add("drag"); }
-      if (moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; apply(); }
-    });
-    fig.addEventListener("pointerup", () => { drag = null; fig.classList.remove("drag"); setTimeout(() => (moved = false), 0); });
-    const zoomAt = (f, cx, cy) => { const k = Math.max(0.15, Math.min(2.5, view.k * f)); view.x = cx - (cx - view.x) * k / view.k; view.y = cy - (cy - view.y) * k / view.k; view.k = k; apply(); };
-    fig.addEventListener("wheel", e => { e.preventDefault(); const r = fig.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-    $("zin").onclick = () => zoomAt(1.25, fig.clientWidth / 2, fig.clientHeight / 2);
-    $("zout").onclick = () => zoomAt(0.8, fig.clientWidth / 2, fig.clientHeight / 2);
-    $("fitBtn").onclick = fit;
-    $("expandBtn").onclick = () => { for (const n of N.values()) n.open = true; draw(); fit(); };
-    $("levelBtn").onclick = () => { for (const n of N.values()) n.open = n.d < 4; draw(); fit(); };
-    $("demo").onchange = e => { demo = e.target.checked; draw(); if (sel && N.has(sel)) showSide(N.get(sel)); };
-    for (const b of document.querySelectorAll("#areaSeg button")) b.addEventListener("click", () => {
-      area = b.dataset.a;
-      for (const x of document.querySelectorAll("#areaSeg button")) x.setAttribute("aria-pressed", String(x === b));
-      if (area === "ALL" && !query) for (const n of N.values()) n.open = n.d < 4;
-      draw(); fit();
-    });
-    let qt = null;
-    $("q").addEventListener("input", e => {
-      clearTimeout(qt);
-      qt = setTimeout(() => {
-        query = e.target.value.toUpperCase().replace(/[.\s]/g, "");
-        if (!query && area === "ALL") for (const n of N.values()) n.open = n.d < 4;
-        draw();
-        const first = query && boxes.find(matches);
-        if (first) { showSide(first); draw(); focusOn(first); } else fit();
-      }, 250);
-    });
     $("refreshButton").addEventListener("click", () => refreshData(true));
-    const ro = new ResizeObserver(() => { if (D && !D.setup) fit(); }); ro.observe(fig);
     refreshData();
   })();
   </script>
