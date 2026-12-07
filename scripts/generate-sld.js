@@ -70,6 +70,36 @@ function areaOf(key) {
   return "MV/ECR";
 }
 
+// Equipment documents: the "Equipment Docs" tab (written by EquipmentDocs.gs in the Google Sheet).
+// One row per file, or one empty row per document folder that has no file yet.
+// Result: { docsAsof, docs: { KEY: { label, type, folder, groups: [{ name, req, folder, files: [{ n, d, u }] }] } } }
+async function readDocs() {
+  const workbook = await loadWorkbook("docs");
+  const sheet = workbook && workbook.getWorksheet("Equipment Docs");
+  if (!sheet) return null;
+  const keys = {};
+  sheet.getRow(1).eachCell({ includeEmpty: false }, (cell, c) => { keys[headerKey(text(cell))] = c; });
+  const need = ["KEY", "DOCUMENT", "FILE NAME"].filter(k => !keys[k]);
+  if (need.length) throw new Error(`tab "Equipment Docs": column(s) ${need.join(", ")} not found`);
+  const get = (row, k) => (keys[k] ? text(row.getCell(keys[k])) : "");
+  const docs = {};
+  let docsAsof = "";
+  sheet.getRow(1).eachCell({ includeEmpty: false }, cell => { const t = text(cell); if (/^Refreshed /.test(t)) docsAsof = t.replace(/^Refreshed\s+/, "").replace(/\s+–.*$/, ""); });
+  for (let r = 2; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r), key = get(row, "KEY").toUpperCase();
+    if (!key) continue;
+    const eq = docs[key] || (docs[key] = { label: get(row, "EQUIPMENT") || key, type: get(row, "TYPE"), folder: get(row, "EQUIPMENT FOLDER"), groups: [] });
+    const name = get(row, "DOCUMENT") || "Other";
+    let g = eq.groups.find(x => x.name === name);
+    if (!g) eq.groups.push(g = { name, req: get(row, "REQUIRED").toUpperCase() === "YES", folder: get(row, "FOLDER LINK"), files: [] });
+    const file = get(row, "FILE NAME");
+    if (file) g.files.push({ n: file, d: get(row, "UPDATED"), u: get(row, "FILE LINK") });
+  }
+  const n = Object.keys(docs).length;
+  console.log(`Equipment documents: ${n} equipment.`);
+  return n ? { docsAsof, docs } : null;
+}
+
 function writeOut(data) {
   fs.writeFileSync(OUTPUT_FILE, JSON.stringify(data), "utf8");
 }
@@ -200,7 +230,10 @@ async function generateSld() {
 
   const tz = "Asia/Manila";
   const asof = new Date().toLocaleString("en-GB", { timeZone: tz, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  writeOut({ asof, energizedColumn: !!C.energized, cables: cables.length, nodes });
+  let docs = null;
+  try { docs = await readDocs(); }
+  catch (error) { console.warn("Equipment documents skipped: " + error.message); }
+  writeOut({ asof, energizedColumn: !!C.energized, cables: cables.length, nodes, ...(docs || {}) });
   console.log(`Single line diagram: ${nodes.length} panels, ${cables.length} cables` + (C.energized ? "" : " (no ENERGIZED column yet)"));
 }
 

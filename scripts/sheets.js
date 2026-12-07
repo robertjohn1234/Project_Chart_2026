@@ -22,6 +22,14 @@ const SOURCES = {
       "SLD Data": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=999146850&single=true&output=csv"        // single line diagram: MV + Mill LV cables copied from Cable Update (paste its "Publish to web" CSV link here)
     }
   },
+  // Equipment documents (test reports, bolt tightening): the "Equipment Docs" tab written by EquipmentDocs.gs.
+  // Kept as its own source so a missing link here never stops the rest of the dashboard.
+  docs: {
+    file: "",
+    tabs: {
+      "Equipment Docs": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=392771693&single=true&output=csv"   // paste the "Publish to web" CSV link of the Equipment Docs tab here
+    }
+  },
   scurve: { file: "scurve_Quickchart.xlsx", tabs: {} },
   daily:  { file: "daily activities.xlsx",  tabs: {} }
 };
@@ -99,7 +107,7 @@ async function read(key) {
     return workbook;
   }
 
-  const found = findExcelFile(source.file);
+  const found = source.file && findExcelFile(source.file);
   if (!found) return null;
   console.log(`Reading "${key}" from ${found} (no Google link set).`);
   await workbook.xlsx.readFile(path.join(DATA_DIR, found));

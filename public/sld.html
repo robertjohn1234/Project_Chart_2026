@@ -70,6 +70,18 @@
     .side h2 { margin: 0 0 4px; font-size: 21px; word-break: break-word; }
     .side h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); }
     .sld .cb { cursor: pointer; }
+    .docs { display: grid; gap: 6px; margin: 4px 0 8px; }
+    .dg { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; background: #fff; }
+    .dg.has { border-color: #bbf7d0; background: #f0fdf4; }
+    .dgh { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+    .dgh b { flex: 1; }
+    .dgi { width: 18px; text-align: center; color: #94a3b8; font-weight: 700; }
+    .dg.has .dgi { color: #15803d; }
+    .dgf { font-size: 12.5px; font-weight: 700; color: #0065B2; text-decoration: none; padding: 4px 8px; border-radius: 6px; background: #eff6ff; }
+    .df { display: block; margin: 6px 0 0 26px; font-size: 13px; color: #0f172a; text-decoration: none; word-break: break-word; }
+    .df:hover { color: #0065B2; text-decoration: underline; }
+    .df small { color: #64748b; }
+    .btnlink { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #fff; background: #0065B2; padding: 8px 12px; border-radius: 8px; text-decoration: none; }
     .sld .cb:hover > rect:first-of-type { fill: #eff6ff; }
     .warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0; }
     .cubrow:hover td { background: #f8fafc; }
@@ -365,6 +377,7 @@
       sideBody.innerHTML = `<h2>${esc(n.label)} · ${isIn ? "incomer" : "cubicle"} ${esc(sl.c.no)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
         <div class="muted">${isIn ? "Fed from" : "Feeds"} <b>${esc(sl.c.other)}</b></div>
         ${sl.c.dup ? `<p class="warn">⚠ Cubicle ${esc(sl.c.no)} is used by more than one cable. Check FROM / TO in Cable Update against the SLD drawing.</p>` : ""}
+        ${isIn ? "" : docsHtml(docsFor(docKey(sl.c.other)))}
         <h3>Cable</h3><div class="table-wrap"><table>${head}<tbody>${rows([sl.c.c])}</tbody></table></div>
         <div class="kids">${sl.k ? `<button type="button" data-id="${esc(sl.k.id)}" style="--c:${ST[stateOf(sl.k)].c}"><i></i>Go to ${esc(sl.k.label)}</button>` : ""}
           <button type="button" data-id="${esc(n.id)}" style="--c:${ST[stateOf(n)].c}"><i></i>Back to ${esc(n.label)}</button></div>`;
@@ -426,6 +439,7 @@
           <text x="${n.virtual ? 10 : 18 + badgeW}" y="62.5" font-size="10.5" fill="#64748b">${esc(sub)}</text></g>
           ${n.ld[0] && !board ? `<rect x="10" y="${BH - 9}" width="${BW - 20}" height="4" rx="2" fill="#e2e8f0"/><rect x="10" y="${BH - 9}" width="${(BW - 20) * lp}" height="4" rx="2" fill="var(--st-term)"/>` : ""}
           ${board ? boardRow(n) : ""}
+          ${docTag(n, hx + BW - 56)}
           ${n.kids.length ? (board
             ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${hx + BW - 20}" cy="24" r="11" fill="#fff" stroke="#64748b"/><text x="${hx + BW - 20}" y="29" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`
             : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`) : ""}
@@ -477,6 +491,41 @@
       showSide(n, true);
     }
 
+    // ---- equipment documents (tab "Equipment Docs", made by EquipmentDocs.gs) ----
+    // same name cleaning as the generator: MVSG2.5 -> MVSG-2, -STAR / -DELTA dropped, dots and spaces ignored
+    function docKey(name) {
+      let t = String(name || "").trim().toUpperCase();
+      const m = t.match(/^MVSG-?(\d+)\.(\d+)$/);
+      if (m) return "MVSG-" + m[1];
+      return t.replace(/-(STAR|DELTA)$/, "").replace(/[.\s]/g, "");
+    }
+    const docsFor = key => (D && D.docs && D.docs[key]) || null;
+    function docStat(d) {
+      const req = d.groups.filter(g => g.req), done = req.filter(g => g.files.length).length;
+      return { done, total: req.length, files: d.groups.reduce((a, g) => a + g.files.length, 0) };
+    }
+    const safeUrl = u => (/^https:\/\//.test(u || "") ? u : "#");
+    function docsHtml(d) {
+      if (!d) return "";
+      const s = docStat(d);
+      return `<h3>Documents${s.total ? ` · ${s.done} of ${s.total} uploaded` : ""}</h3><div class="docs">${d.groups.map(g => `
+        <div class="dg${g.files.length ? " has" : ""}">
+          <div class="dgh"><span class="dgi">${g.files.length ? "✓" : "○"}</span><b>${esc(g.name)}</b>
+            ${g.folder ? `<a class="dgf" href="${esc(safeUrl(g.folder))}" target="_blank" rel="noopener">${g.files.length ? "folder" : "upload"}</a>` : ""}</div>
+          ${g.files.map(f => `<a class="df" href="${esc(safeUrl(f.u))}" target="_blank" rel="noopener">📄 ${esc(f.n)}${f.d ? ` <small>${esc(f.d)}</small>` : ""}</a>`).join("")}
+        </div>`).join("")}</div>
+        ${d.folder ? `<a class="btnlink" href="${esc(safeUrl(d.folder))}" target="_blank" rel="noopener">Open ${esc(d.label)} folder in Google Drive</a>` : ""}
+        <div class="muted" style="font-size:12px;margin-top:6px">Files open only for people the Drive folder is shared with.${D.docsAsof ? " List refreshed " + esc(D.docsAsof) + "." : ""}</div>`;
+    }
+    // small "📄 4/6" tag on the top edge of a box
+    function docTag(n, x) {
+      const d = docsFor(n.id); if (!d) return "";
+      const s = docStat(d), t = s.total ? `${s.done}/${s.total}` : String(s.files);
+      const full = s.total ? s.done === s.total : s.files > 0;
+      const c = full ? "#15803d" : s.done || s.files ? "#b45309" : "#64748b", bg = full ? "#dcfce7" : s.done || s.files ? "#fef3c7" : "#f1f5f9";
+      return `<g><title>Documents: ${s.total ? `${s.done} of ${s.total} uploaded` : `${s.files} file(s)`}</title><rect x="${x}" y="-9" width="48" height="18" rx="9" fill="${bg}" stroke="${c}"/><text x="${x + 24}" y="4" font-size="10.5" font-weight="700" text-anchor="middle" fill="${c}">📄 ${t}</text></g>`;
+    }
+
     const tick = v => (v ? '<span class="ok">✓</span>' : '<span class="no">●</span>');
     const rows = cs => cs.map(c => `<tr><td>${esc(c.t)}</td><td class="c">${tick(c.l)}</td><td class="c">${tick(c.tf)}</td><td class="c">${tick(c.tt)}</td><td class="c">${tick(c.e)}</td></tr>`).join("");
     const head = '<thead><tr><th>Cable</th><th class="c">Laid</th><th class="c">Term. from</th><th class="c">Term. to</th><th class="c">Energized</th></tr></thead>';
@@ -489,6 +538,7 @@
         const lp = n.ld[0] ? Math.round(100 * n.ld[1] / n.ld[0]) : 0, tp = n.ld[0] ? Math.round(100 * n.ld[2] / n.ld[0]) : 0;
         sideBody.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
           ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
+          ${docsHtml(docsFor(n.id))}
           ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
           ${isBoard(n) ? cubTable(n) : ""}
           ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
