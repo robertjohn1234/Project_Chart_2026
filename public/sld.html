@@ -106,6 +106,9 @@
       /* details become a bottom sheet over the page */
       .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 50; max-height: 62vh; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(15, 23, 42, .25); transform: translateY(105%); transition: transform .25s ease; }
       .side.open { transform: none; }
+      /* the page animation (fx.js) also moves every .panel; these win over it so the sheet really closes */
+      html .panel.side:not(.open) { transform: translateY(105%) !important; transition: transform .25s ease !important; }
+      html .panel.side.open { transform: none !important; opacity: 1 !important; transition: transform .25s ease !important; }
       .sideclose { display: block; position: sticky; top: 0; margin: -6px 0 8px auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: #f1f5f9; color: #0f172a; box-shadow: none; font-size: 20px; }
       .side .grab { width: 44px; height: 5px; border-radius: 3px; background: #cbd5e1; margin: -8px auto 6px; }
     }
@@ -341,15 +344,17 @@
       while (t.length > 1 && textW(t + "…", size, bold) > room) t = t.slice(0, -1);
       return t + "…";
     }
+    // a busbar is drawn live (green) once its panel is energized, otherwise dark
+    const busColor = n => (stateOf(n) === "en" ? ST.en.c : "#1e293b");
     function boardRow(n) {
-      const W = n.bx1 - n.bx0, yb = BH - 2, sw = SS - 10, out = [];
-      out.push(`<line x1="8" y1="${yb}" x2="${W - 8}" y2="${yb}" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/>`);
+      const W = n.bx1 - n.bx0, yb = BH - 2, sw = SS - 10, out = [], bus = busColor(n);
+      out.push(`<line x1="8" y1="${yb}" x2="${W - 8}" y2="${yb}" stroke="${bus}" stroke-width="${bus === "#1e293b" ? 5 : 6}" stroke-linecap="round"/>`);
       n.slots.forEach(sl => {
         const i = n.cub.indexOf(sl.c), x = sl.cx - n.bx0, st = edgeState([sl.c.c]), col = ST[st].c, isIn = sl.c.dir === "in";
         const on = selCub === sl.c, y = yb + 8, fill = on ? "#dbeafe" : sl.c.dup ? "#fef2f2" : isIn ? "#f1f5f9" : "#fff";
         out.push(`<g class="cb" data-id="${esc(n.id)}" data-i="${i}">
           <title>${esc((isIn ? "Incomer " : "Cubicle ") + sl.c.no + (isIn ? " ← " : " → ") + sl.c.other + " · " + sl.c.c.t + " · " + ST[st].long + (sl.c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
-          <line x1="${x}" y1="${yb}" x2="${x}" y2="${y}" stroke="#1e293b" stroke-width="2"/>
+          <line x1="${x}" y1="${yb}" x2="${x}" y2="${y}" stroke="${bus}" stroke-width="2.5"/>
           <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="${SH}" rx="5" fill="${fill}" stroke="${on ? "#0065B2" : sl.c.dup ? "#dc2626" : col}" stroke-width="${on ? 3 : sl.c.dup ? 2 : 1.6}"${!on && (sl.c.dup || st === "none") ? ' stroke-dasharray="4 3"' : ""}/>
           <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="4" rx="2" fill="${col}"/>
           <text x="${x}" y="${y + 17}" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">${sl.c.dup ? "⚠ " : ""}${isIn ? "IN " : ""}${esc(sl.c.no)}</text>
@@ -405,10 +410,11 @@
           continue;
         }
         const x0 = n.cx, yb = n.y + BH + (RH - BH) / 2;
-        L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="#1e293b" stroke-width="2.5"/>`);
+        const bus = n.virtual ? "#1e293b" : busColor(n), live = bus !== "#1e293b";
+        L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 4 : 2.5}"/>`);
         if (n.vk.length > 1) {
           const xa = n.vk[0].cx, xb = n.vk[n.vk.length - 1].cx;
-          L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`);
+          L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 5 : 4}" stroke-linecap="round"/>`);
         }
         for (const k of n.vk) {
           const st = k.virtual ? "src" : edgeState(k.in), xk = k.cx, fade = hl && stateOf(k) !== hl;
@@ -432,7 +438,7 @@
         const nameY = fit.lines.length > 1 ? [24, 40] : [30];
         B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.bx0},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
           <rect width="${W}" height="${boxH(n)}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
-          <rect width="${W}" height="6" rx="3" fill="${s.c}"/>
+          <rect x="${hx}" width="${board ? BW : W}" height="6" rx="3" fill="${s.c}"/>
           <title>${esc(n.label)}</title><g transform="translate(${hx},0)">
           ${fit.lines.map((l, i) => `<text x="10" y="${nameY[i]}" font-size="${fit.size}" font-weight="700" fill="#0f172a">${esc(l)}</text>`).join("")}
           ${n.virtual ? "" : `<rect x="10" y="50" width="${badgeW}" height="17" rx="8.5" fill="${s.c}"/><text x="${10 + badgeW / 2}" y="62.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">${s.t}</text>`}
