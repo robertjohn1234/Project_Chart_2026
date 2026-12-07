@@ -257,7 +257,10 @@
     return older.length ? older[older.length - 1] : null;
   }
 
-  function buildCategoryTable(zone) {
+  // zone: one weekly LV zone (e.g. "Zone1 - RML"), or a list of areas for the "Other LV areas" row
+  function buildCategoryTable(zone, label) {
+    const zones = Array.isArray(zone) ? zone : [zone];
+    const many = zones.length > 1;
     const wrap = document.createElement("div");
     wrap.className = "cat-nested";
 
@@ -273,9 +276,11 @@
       });
 
     const body = table.createTBody();
-    const rows = categoryData.categories
-      .map(name => categoryData.rows.find(r => r.zone === zone && r.category === name))
-      .filter(r => r && r.target > 0);
+    const rows = [];
+    categoryData.categories.forEach(name => zones.forEach(z => {
+      const r = categoryData.rows.find(x => x.zone === z && x.category === name);
+      if (r && r.target > 0) rows.push(r);
+    }));
 
     const addRow = (parent, r, isTotal) => {
       const tr = parent.insertRow();
@@ -285,8 +290,8 @@
         nameCell.textContent = r.category;
       } else {
         const link = document.createElement("a");
-        link.href = "/categories?zone=" + encodeURIComponent(zone) + "&cat=" + encodeURIComponent(r.category);
-        link.textContent = r.category;
+        link.href = "/categories?zone=" + encodeURIComponent(r.zone) + "&cat=" + encodeURIComponent(r.category);
+        link.textContent = many ? r.category + " · " + r.zone : r.category;
         link.title = "Open in LV Categories";
         nameCell.appendChild(link);
       }
@@ -307,11 +312,11 @@
 
       const changeCell = tr.insertCell();
       changeCell.dataset.label = "Change";
-      const before = prev && prev.rows.find(x => x.zone === zone && x.category === r.category);
+      const before = prev && prev.rows.find(x => x.zone === r.zone && x.category === r.category);
       const beforeOverall = before ? categoryOverall(before) : null;
       if (isTotal && prev) {
         const t = { target: 0, laying: 0, termFrom: 0, termTo: 0 };
-        prev.rows.filter(x => x.zone === zone).forEach(x => {
+        prev.rows.filter(x => zones.includes(x.zone)).forEach(x => {
           t.target += x.target; t.laying += x.laying; t.termFrom += x.termFrom; t.termTo += x.termTo;
         });
         const b = categoryOverall(t);
@@ -324,7 +329,7 @@
     rows.forEach(r => addRow(body, r, false));
 
     // Total of the zone
-    const total = { category: "Total " + zone, target: 0, laying: 0, termFrom: 0, termTo: 0 };
+    const total = { category: "Total " + (label || zone), target: 0, laying: 0, termFrom: 0, termTo: 0 };
     rows.forEach(r => { total.target += r.target; total.laying += r.laying; total.termFrom += r.termFrom; total.termTo += r.termTo; });
     addRow(table.createTFoot(), total, true);
 
@@ -335,7 +340,7 @@
     note.textContent = "From the cable list in Excel, as of " + shortDate(categoryData.date) +
       ". It can differ slightly from the weekly figure above until the Per week sheet is updated. ";
     const more = document.createElement("a");
-    more.href = "/categories?zone=" + encodeURIComponent(zone);
+    more.href = many ? "/categories" : "/categories?zone=" + encodeURIComponent(zone);
     more.textContent = "Open in LV Categories";
     note.appendChild(more);
     wrap.appendChild(note);
@@ -361,6 +366,12 @@
     body.replaceChildren();
     let lastSection = "";
     const toggles = [];
+
+    // LV areas in the category block that are not one of the weekly LV zones (ECR1, ECR RollShop, RM, RS…)
+    const weeklyLv = data.areas.filter(a => a.section === LV_SECTION).map(a => a.area);
+    const otherAreas = categoryData ? (categoryData.zones || []).filter(z => !weeklyLv.includes(z) &&
+      categoryData.rows.some(r => r.zone === z && r.target > 0)) : [];
+    let otherAt = -1;
 
     data.areas.forEach(item => {
       if (item.section !== lastSection) {
@@ -415,7 +426,50 @@
           setZoneOpen(toggle, detailRow, item.area, detailRow.hidden));
         toggles.push({ toggle, detailRow, zone: item.area });
       }
+      if (item.section === LV_SECTION) otherAt = body.rows.length;
     });
+
+    // one more expandable line at the end of the LV section: Power Center, Distribution Panel and feeders by ECR / area
+    if (otherAreas.length && otherAt >= 0) {
+      const KEY = "__other";
+      const name = "Other LV areas (" + otherAreas.join(", ") + ")";
+      const row = body.insertRow(otherAt);
+      row.insertCell().textContent = LV_SECTION;
+      const areaCell = row.insertCell();
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "zone-toggle";
+      toggle.appendChild(document.createTextNode("\u25B8 "));
+      toggle.appendChild(document.createTextNode(name));
+      toggle.setAttribute("aria-label", "Show or hide the categories of the other LV areas");
+      areaCell.appendChild(toggle);
+      const t = { target: 0, laying: 0, termFrom: 0, termTo: 0 };
+      categoryData.rows.filter(r => otherAreas.includes(r.zone)).forEach(r => {
+        t.target += r.target; t.laying += r.laying; t.termFrom += r.termFrom; t.termTo += r.termTo;
+      });
+      const now = categoryOverall(t);
+      row.insertCell().textContent = "—";
+      row.insertCell().textContent = percent(now);
+      const changeCell = row.insertCell();
+      const prev = previousSnapshot();
+      if (prev) {
+        const b = { target: 0, laying: 0, termFrom: 0, termTo: 0 };
+        prev.rows.filter(r => otherAreas.includes(r.zone)).forEach(r => {
+          b.target += r.target; b.laying += r.laying; b.termFrom += r.termFrom; b.termTo += r.termTo;
+        });
+        const bo = categoryOverall(b);
+        applyChange(changeCell, now === null || bo === null ? null : (now - bo) * 100);
+      } else changeCell.textContent = "—";
+      const detailRow = body.insertRow(otherAt + 1);
+      detailRow.className = "zone-detail";
+      const detailCell = detailRow.insertCell();
+      detailCell.colSpan = 5;
+      detailCell.appendChild(buildCategoryTable(otherAreas, "other LV areas"));
+      toggle.setAttribute("aria-expanded", "false");
+      setZoneOpen(toggle, detailRow, KEY, openZones.has(KEY));
+      toggle.addEventListener("click", () => setZoneOpen(toggle, detailRow, KEY, detailRow.hidden));
+      toggles.push({ toggle, detailRow, zone: KEY });
+    }
 
     // "Show / Hide LV categories" buttons
     const tools = document.getElementById("tableTools");

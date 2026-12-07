@@ -191,6 +191,11 @@
     };
     const BW = 184, BH = 82, CW = 202, RH = 184;     // box size, column step, level step
     const SS = 86, SH = 36, BBH = BH + SH + 10;      // switchgear: cubicle step, cubicle height, board height
+    const LW = 144, LBW = 132, LBH = 54;             // loads (motors, cranes, devices): column step, box size
+    const hasLoads = n => !!(n.lc && n.lc.length);
+    const GW = 156, GH = 66, GG = 60;                // standby source (genset) box beside a panel: width, height, gap
+    const genRoom = n => (n.gens && n.gens.length ? GW + GG : 0);
+    const expanded = n => n.open && (n.lopen || !hasLoads(n));   // branch AND its loads showing
     // text fitting: measured with the same font as the page, so nothing runs past the box edge
     const ctx = document.createElement("canvas").getContext("2d");
     const textW = (t, size, bold) => { ctx.font = (bold ? "700 " : "400 ") + size + "px Arial, Helvetica, sans-serif"; return ctx.measureText(t).width; };
@@ -299,11 +304,11 @@
     function layout() {
       boxes = []; let cur = 0;
       const shift = (from, d) => {
-        for (let i = from; i < boxes.length; i++) { const b = boxes[i]; b.cx += d; b.bx0 += d; b.bx1 += d; if (b.slots) for (const sl of b.slots) sl.cx += d; }
+        for (let i = from; i < boxes.length; i++) { const b = boxes[i]; b.cx += d; b.bx0 += d; b.bx1 += d; if (b.slots) for (const sl of b.slots) sl.cx += d; if (b.vl) for (const l of b.vl) l.cx += d; }
       };
       function place(n) {
         const start = cur, first = boxes.length;
-        n.vk = []; n.slots = null;
+        n.vk = []; n.slots = null; n.vl = [];
         const ks = n.open ? n.kids.filter(inArea) : [];
         if (isBoard(n)) {
           n.slots = []; const used = new Set();
@@ -324,18 +329,25 @@
           n.cx = (n.bx0 + n.bx1) / 2;
           if (n.bx1 - n.bx0 < BW) { n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2; }
         } else {
-          if (!ks.length) n.cx = cur + CW / 2;
-          else { ks.forEach(place); n.cx = (ks[0].cx + ks[ks.length - 1].cx) / 2; }
+          const ls = n.open && n.lopen && !n.virtual ? n.lc || [] : [];
+          n.vl = [];
+          if (!ks.length && !ls.length) n.cx = cur + CW / 2;
+          else {
+            ks.forEach(place);
+            ls.forEach((c, i) => { n.vl.push({ c, i, cx: cur + LW / 2, y: (n.d + 1) * RH }); cur += LW; });
+            const xs = ks.map(k => k.cx).concat(n.vl.map(l => l.cx));
+            n.cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+          }
           n.vk = ks; n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2;
         }
         // keep the box inside its own column range so it never overlaps a neighbour
-        const need = start + (CW - BW) / 2 - n.bx0;
+        const need = start + (CW - BW) / 2 + genRoom(n) - n.bx0;   // genset box needs room on the left
         if (need > 0) { boxes.push(n); shift(first, need); boxes.pop(); cur += need; }
         cur = Math.max(cur, n.bx1 + (CW - BW) / 2);
         n.y = n.d * RH; boxes.push(n);
       }
       roots.filter(inArea).forEach((r, i) => { if (i) cur += CW; place(r); });
-      return { w: cur, h: (Math.max(0, ...boxes.map(b => b.d)) + 1) * RH };
+      return { w: cur, h: (Math.max(0, ...boxes.map(b => b.d + (b.vl.length ? 1 : 0))) + 1) * RH };
     }
 
     // busbar with its row of cubicles (numbers from FROM / TO, e.g. MVSG2.5 -> 2.5)
@@ -394,12 +406,71 @@
       }</tbody></table></div>${n.cub.some(c => c.dup) ? '<p class="warn">⚠ A cubicle number is used twice. Check FROM / TO against the SLD drawing.</p>' : ""}`;
     }
 
+    // a load: small box with the equipment name and its cable
+    const LT = { none: "Not laid", part: "Partly laid", laid: "Laid", term: "Terminated", en: "Energized" };
+    function loadBox(n, l, fade) {
+      const st = edgeState([l.c]), col = ST[st].c, on = selLoad === l.c;
+      let name = String(l.c.to), lines = [name], size = 11;
+      if (textW(name, 11, true) > LBW - 14) {
+        size = 10.5; const words = name.split(/(?<=[\s-])/); let a = "";
+        for (const w of words) { if (textW(a + w, size, true) <= LBW - 14) a += w; else break; }
+        if (!a) a = name.slice(0, 14);
+        lines = [a.trim(), fitText(name.slice(a.length).trim(), size, true, LBW - 14)];
+      }
+      const x = l.cx - LBW / 2;
+      return `<g class="ld" data-id="${esc(n.id)}" data-i="${l.i}" transform="translate(${x},${l.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
+        <title>${esc(l.c.to + " · " + l.c.t + " · " + LT[st])}</title>
+        <rect width="${LBW}" height="${LBH}" rx="6" fill="${on ? "#eff6ff" : "#fff"}" stroke="${on ? "#0065B2" : st === "none" ? "#cbd5e1" : col}" stroke-width="${on ? 2.5 : 1.2}"${!on && st === "none" ? ' stroke-dasharray="4 3"' : ""}/>
+        <rect width="${LBW}" height="4" rx="2" fill="${col}"/>
+        ${lines.map((t, i) => `<text x="7" y="${lines.length > 1 ? 18 + i * 13 : 22}" font-size="${size}" font-weight="700" fill="#0f172a">${esc(t)}</text>`).join("")}
+        <circle cx="11" cy="${LBH - 9}" r="4" fill="${col}"/>
+        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(l.c.t + " · " + LT[st], 9.5, false, LBW - 26))}</text>
+      </g>`;
+    }
+    let selLoad = null;
+    // standby source (genset): box on the left of the panel it feeds, joined by its cable
+    function genBox(n, g, j) {
+      const st = edgeState(g.c), col = ST[st].c, on = selGen === g;
+      const x = n.bx0 - GG - GW, y = n.y + 8 + j * (GH + 10), ym = y + GH / 2;
+      const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+      const badge = LT[st], bw = textW(badge, 10, true) + 14;
+      return `<line x1="${x + GW}" y1="${ym}" x2="${n.bx0}" y2="${ym}" stroke="${col}" stroke-width="${st === "en" ? 6 : st === "term" ? 3.5 : 2.6}"${dash}/>
+        <text x="${x + GW + GG / 2}" y="${ym - 6}" font-size="9.5" fill="#64748b" text-anchor="middle">${g.c.length > 1 ? g.c.length + " cables" : esc(g.c[0].t)}</text>
+        <g class="gn" data-id="${esc(n.id)}" data-j="${j}" transform="translate(${x},${y})" style="cursor:pointer">
+          <title>${esc(g.label + " – standby source for " + n.label)}</title>
+          <rect width="${GW}" height="${GH}" rx="8" fill="${on ? "#eff6ff" : "#fffbeb"}" stroke="${on ? "#0065B2" : "#d97706"}" stroke-width="${on ? 2.5 : 1.4}"/>
+          <rect width="${GW}" height="6" rx="3" fill="#d97706"/>
+          <text x="10" y="22" font-size="10" font-weight="700" fill="#b45309">⚡ STANDBY SOURCE</text>
+          <text x="10" y="38" font-size="12" font-weight="700" fill="#0f172a">${esc(fitText(g.label, 12, true, GW - 18))}</text>
+          <rect x="10" y="45" width="${bw}" height="15" rx="7.5" fill="${col}"/><text x="${10 + bw / 2}" y="56" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">${badge}</text>
+        </g>`;
+    }
+    let selGen = null;
+    function showGen(n, g) {
+      const st = edgeState(g.c);
+      sideBody.innerHTML = `<h2>${esc(g.label)}</h2><span class="pill" style="background:${ST[st].c}">${LT[st]}</span>
+        <div class="muted">Standby source – feeds <b>${esc(n.label)}</b> (normal supply from ${esc(n.p && N.get(n.p) ? N.get(n.p).label : "—")})</div>
+        ${docsHtml(docsFor(docKey(g.label)))}
+        <h3>Cable${g.c.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(g.c)}</tbody></table></div>
+        <div class="kids"><button type="button" data-id="${esc(n.id)}" style="--c:${ST[stateOf(n)].c}"><i></i>Go to ${esc(n.label)}</button></div>`;
+      side.classList.add("open");
+    }
+    function showLoad(n, c) {
+      const st = edgeState([c]);
+      sideBody.innerHTML = `<h2>${esc(c.to)}</h2><span class="pill" style="background:${ST[st].c}">${LT[st]}</span>
+        <div class="muted">Load fed from <b>${esc(n.label)}</b></div>
+        ${docsHtml(docsFor(docKey(c.to)))}
+        <h3>Cable</h3><div class="table-wrap"><table>${head}<tbody>${rows([c])}</tbody></table></div>
+        <div class="kids"><button type="button" data-id="${esc(n.id)}" style="--c:${ST[stateOf(n)].c}"><i></i>Back to ${esc(n.label)}</button></div>`;
+      side.classList.add("open");
+    }
+
     function draw() {
       size = layout();
       const L = [], B = [];
       const onPath = new Set(sel && N.has(sel) ? pathTo(N.get(sel)).map(n => n.id) : []);
       for (const n of boxes) {
-        if (!n.vk.length) continue;
+        if (!n.vk.length && !n.vl.length) continue;
         if (isBoard(n)) {                                       // one straight drop from each cubicle
           for (const sl of n.slots) if (sl.k && n.vk.includes(sl.k)) {
             const st = edgeState([sl.c.c]), fade = hl && stateOf(sl.k) !== hl;
@@ -412,8 +483,8 @@
         const x0 = n.cx, yb = n.y + BH + (RH - BH) / 2;
         const bus = n.virtual ? "#1e293b" : busColor(n), live = bus !== "#1e293b";
         L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 4 : 2.5}"/>`);
-        if (n.vk.length > 1) {
-          const xa = n.vk[0].cx, xb = n.vk[n.vk.length - 1].cx;
+        if (n.vk.length + n.vl.length > 1) {
+          const xs = n.vk.map(k => k.cx).concat(n.vl.map(l => l.cx)), xa = Math.min(...xs), xb = Math.max(...xs);
           L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 5 : 4}" stroke-linecap="round"/>`);
         }
         for (const k of n.vk) {
@@ -422,6 +493,12 @@
           const w = st === "en" ? 6 : st === "term" ? 3.5 : 2.6;
           L.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${ST[st].c}" stroke-width="${w}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
           if (k.in.length > 1) L.push(`<text x="${xk + 6}" y="${yb + 18}" font-size="11" fill="#64748b">${k.in.length} cables</text>`);
+        }
+        for (const l of n.vl) {                                 // loads: one drop per cable
+          const st = edgeState([l.c]), fade = hl && st !== hl;
+          const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+          L.push(`<line x1="${l.cx}" y1="${yb}" x2="${l.cx}" y2="${l.y}" stroke="${ST[st].c}" stroke-width="${st === "en" ? 5 : st === "term" ? 3 : 2.2}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+          B.push(loadBox(n, l, fade));
         }
       }
       for (const n of boxes) {
@@ -446,11 +523,12 @@
           ${n.ld[0] && !board ? `<rect x="10" y="${BH - 9}" width="${BW - 20}" height="4" rx="2" fill="#e2e8f0"/><rect x="10" y="${BH - 9}" width="${(BW - 20) * lp}" height="4" rx="2" fill="var(--st-term)"/>` : ""}
           ${board ? boardRow(n) : ""}
           ${docTag(n, hx + BW - 56)}
-          ${n.kids.length ? (board
+          ${n.kids.length || (hasLoads(n) && !board) ? (board
             ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${hx + BW - 20}" cy="24" r="11" fill="#fff" stroke="#64748b"/><text x="${hx + BW - 20}" y="29" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`
-            : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`) : ""}
+            : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${expanded(n) ? "−" : "+"}</text></g>`) : ""}
         </g>`);
       }
+      for (const n of boxes) if (n.gens) n.gens.forEach((g, j) => B.push(genBox(n, g, j)));
       const T = boxes.filter(n => isBoard(n) && !(hl && stateOf(n) !== hl)).map(incomerTags);
       svg.innerHTML = `<g id="vp">${L.join("")}${B.join("")}${T.join("")}</g>`;
       apply();
@@ -473,8 +551,8 @@
       view.y = Math.min(24, H * 0.3 - (n.y + boxH(n) / 2) * view.k); apply();
     }
     function resetView() {
-      sel = null; hl = null; selCub = null;
-      for (const n of N.values()) n.open = n.d < 4;
+      sel = null; hl = null; selCub = null; selLoad = null;
+      for (const n of N.values()) { n.open = n.d < 4; n.lopen = false; }
       draw(); chips(); centerOn(N.get("SUBSTATION") || roots[0], 1); closeSide();
       sideBody.innerHTML = '<p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p>';
     }
@@ -491,7 +569,8 @@
       opts = opts || {};
       sel = n.id; selCub = null;
       for (const x of pathTo(n)) x.open = true;
-      if (opts.toggle && n.kids.length) n.open = !opts.wasSel || !n.open;
+      selLoad = null; selGen = null;
+      if (opts.toggle && (n.kids.length || hasLoads(n))) { const ex = !opts.wasSel || !expanded(n); n.open = ex; n.lopen = ex; }
       draw();
       centerOn(n, Math.max(view.k, 0.85));
       showSide(n, true);
@@ -547,12 +626,14 @@
           ${docsHtml(docsFor(n.id))}
           ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
           ${isBoard(n) ? cubTable(n) : ""}
+          ${(n.gens || []).map(g => `<h3>Standby source: ${esc(g.label)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(g.c)}</tbody></table></div>`).join("")}
           ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
           ${n.kids.length && !isBoard(n) ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
           ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
             <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
             <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
-            ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}` : ""}`;
+            ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}
+            ${hasLoads(n) ? `<div class="kids" style="margin-top:8px">${n.lc.map((c, i) => `<button type="button" class="ldb" data-id="${esc(n.id)}" data-i="${i}" style="--c:${ST[edgeState([c])].c}"><i></i>${esc(c.to)}</button>`).join("")}</div>` : ""}` : ""}`;
       }
       if (open) side.classList.add("open");
     }
@@ -642,7 +723,11 @@
     svg.addEventListener("click", e => {
       if (moved) return;
       const t = e.target.closest(".tg");
-      if (t) { const n = N.get(t.dataset.id); n.open = !n.open; draw(); return; }
+      if (t) { const n = N.get(t.dataset.id), ex = !expanded(n); n.open = ex; n.lopen = ex; draw(); return; }
+      const gb = e.target.closest(".gn");
+      if (gb) { const n = N.get(gb.dataset.id); selGen = n.gens[+gb.dataset.j]; sel = n.id; draw(); showGen(n, selGen); $("hint").style.display = "none"; return; }
+      const lb = e.target.closest(".ld");
+      if (lb) { const n = N.get(lb.dataset.id); selLoad = n.lc[+lb.dataset.i]; sel = n.id; draw(); showLoad(n, selLoad); $("hint").style.display = "none"; return; }
       const cb = e.target.closest(".cb");
       if (cb) { openCub(N.get(cb.dataset.id), +cb.dataset.i); $("hint").style.display = "none"; return; }
       const g = e.target.closest(".nd"); if (!g) return;
@@ -652,6 +737,10 @@
     });
     $("crumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) selectNode(N.get(b.dataset.id)); });
     sideBody.addEventListener("click", e => {
+      const lb = e.target.closest(".ldb");
+      if (lb) { const n = N.get(lb.dataset.id); n.open = n.lopen = true; selLoad = n.lc[+lb.dataset.i]; sel = n.id; draw();
+        const l = n.vl.find(v => v.c === selLoad); if (l) { view.k = Math.max(view.k, 0.85); view.x = fig.clientWidth / 2 - l.cx * view.k; view.y = Math.min(24, fig.clientHeight * 0.3 - (l.y + LBH / 2) * view.k); apply(); }
+        showLoad(n, selLoad); return; }
       const b = e.target.closest(".kids button"); if (b) { selectNode(N.get(b.dataset.id)); return; }
       const r = e.target.closest(".cubrow"); if (r) { const n = N.get(r.dataset.id); openCub(n, n.cub.findIndex((c, i) => i === +r.dataset.i)); }
     });

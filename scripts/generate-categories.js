@@ -109,8 +109,12 @@ function readHistory() {
 }
 
 // Reads the "LV by Category and Area" block of the Cable Summary tab.
-// Layout: a line with the category name and "All areas", then one line per zone with
+// Layout: a line with the category name and "All areas", then one line per area with
 // Target, Laid, Term. From, Term. To in the next four columns.
+// Any area name is accepted (Zone1 - RML, ECR1, ECR RollShop, RM, RS…), so a new area in the sheet
+// shows up on the dashboard by itself. Lines whose area starts with "All " (All areas, All LV cables (check),
+// All active cables) are totals and are skipped. A category with a single line (e.g. ECR1 Feeders / ECR1)
+// is taken as that category in that area.
 function readSummaryBlock(sheet) {
   const BLOCK_TITLE = "LV by Category and Area";
   let start = 0;
@@ -125,6 +129,7 @@ function readSummaryBlock(sheet) {
   };
   const rows = [];
   const order = [];
+  const areas = [];
   let category = "";
   let blank = 0;
   for (let r = start + 1; r <= sheet.rowCount; r++) {
@@ -133,8 +138,9 @@ function readSummaryBlock(sheet) {
     const second = cellText(row.getCell(2));
     if (!first && !second) { if (++blank >= 2) break; continue; }
     blank = 0;
+    if (first === "ALL") break;                        // the "All active cables" line closes the block
     if (first) category = first;
-    if (second === "All areas" || !ZONES.includes(second)) continue; // skip the category total line
+    if (!second || /^all\s/i.test(second)) continue;    // category total and check lines
     const item = {
       category, zone: second,
       target: num(row.getCell(3)), laying: num(row.getCell(4)),
@@ -143,14 +149,20 @@ function readSummaryBlock(sheet) {
     if (item.target > 0) {
       rows.push(item);
       if (!order.includes(category)) order.push(category);
+      if (!areas.includes(second)) areas.push(second);
     }
   }
-  return { rows, order };
+  // the three mill zones first (as before), then the other areas in sheet order
+  areas.sort((a, b) => {
+    const ia = ZONES.indexOf(a), ib = ZONES.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  return { rows, order, areas };
 }
 
-function saveResults(rows, categories, cables) {
+function saveResults(rows, categories, cables, zones) {
   const date = todayText();
-  const data = { date, weights: WEIGHTS, zones: ZONES, categories, cables, rows };
+  const data = { date, weights: WEIGHTS, zones: zones || ZONES, categories, cables, rows };
   fs.writeFileSync(DATA_FILE, JSON.stringify(data), "utf8");
 
   // One snapshot per day. Running again on the same day replaces that day's snapshot.
@@ -180,7 +192,7 @@ async function generateCategories() {
       return;
     }
     const cables = block.rows.reduce((sum, row) => sum + row.target, 0);
-    saveResults(block.rows, block.order, cables);
+    saveResults(block.rows, block.order, cables, block.areas);
     return;
   }
 

@@ -158,6 +158,7 @@ async function generateSld() {
   };
   const feeders = new Map();   // "A|B" -> cables
   const loads = new Map();     // key -> [count, laid, terminated both ends, energized]
+  const loadList = new Map();  // key -> the load cables themselves (motors, cranes, devices…), drawn under the panel
   for (const c of cables) {
     const a = panelKey(c.f), b = panelKey(c.to);
     vote(a, c.f);
@@ -170,6 +171,8 @@ async function generateSld() {
       const L = loads.get(a) || [0, 0, 0, 0];
       L[0]++; L[1] += c.l ? 1 : 0; L[2] += c.tf && c.tt ? 1 : 0; L[3] += c.e ? 1 : 0;
       loads.set(a, L);
+      if (!loadList.has(a)) loadList.set(a, []);
+      loadList.get(a).push(c);
     }
   }
   const kids = new Map();
@@ -193,6 +196,12 @@ async function generateSld() {
   };
   const rootKey = [...panels].find(k => k === ROOT);
   if (rootKey) { seen.add(rootKey); walk(rootKey); }
+  // standby sources (gensets): not part of the Substation chain on purpose. They are drawn beside the
+  // panel they feed (node.gens) instead of under "No feeder from Substation".
+  const GEN = /GENSET|GENERATOR|^DG\d*$|DIESEL/;
+  const gens = [...panels].filter(k => !seen.has(k) && GEN.test(k));
+  for (const g of gens) seen.add(g);
+  for (const g of gens) walk(g);      // a board fed ONLY by the genset still gets a place (under it, if nothing else)
   // boards not reached: the ones nobody else in that group feeds become the tops of "unlinked" branches
   const rest = [...panels].filter(k => !seen.has(k)).sort(natural);
   const fedByRest = new Set(rest.flatMap(k => kids.get(k) || []));
@@ -220,11 +229,16 @@ async function generateSld() {
     for (const x of list) if (count.get(x.no) > 1) x.dup = true;   // same cubicle used twice: check FROM / TO
   }
 
-  const nodes = [...panels].sort(natural).map(k => {
-    const p = parent.get(k) || null;
-    const also = [...feeders.keys()].filter(f => f.endsWith("|" + k) && f.split("|")[0] !== p)
-      .map(f => ({ from: best(f.split("|")[0]), c: feeders.get(f) }));
-    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0], ...(cubicles.has(k) ? { cub: cubicles.get(k) } : {}) };
+  const isGen = new Set(gens);
+  const nodes = [...panels].filter(k => !isGen.has(k)).sort(natural).map(k => {
+    let p = parent.get(k) || null;
+    if (p && isGen.has(p)) p = null;           // fed only by a genset: shown as its own top with the genset beside it
+    const fromKeys = [...feeders.keys()].filter(f => f.endsWith("|" + k)).map(f => f.split("|")[0]);
+    const also = fromKeys.filter(a => a !== p && !isGen.has(a)).map(a => ({ from: best(a), c: feeders.get(a + "|" + k) }));
+    const gs = fromKeys.filter(a => isGen.has(a)).map(a => ({ id: a, label: best(a), c: feeders.get(a + "|" + k) }));
+    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0], ...(cubicles.has(k) ? { cub: cubicles.get(k) } : {}),
+      ...(loadList.has(k) && !cubicles.has(k) ? { lc: loadList.get(k).sort((x, y) => natural(x.to, y.to)) } : {}),
+      ...(gs.length ? { gens: gs } : {}) };
   });
   if (rest.length) nodes.push({ id: UNLINKED, label: "No feeder from Substation in list", p: null, a: "MV/ECR", in: [], also: [], ld: [0, 0, 0, 0], virtual: true });
 
