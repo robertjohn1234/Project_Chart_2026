@@ -13,6 +13,7 @@ const DAILY_HISTORY_FILE = path.join(DATA_DIR, "daily-history.json");
 const CATEGORY_FILE = path.join(DATA_DIR, "category-data.json");
 const CATEGORY_HISTORY_FILE = path.join(DATA_DIR, "category-history.json");
 const SLD_FILE = path.join(DATA_DIR, "sld-data.json");
+const GROUND_FILE = path.join(DATA_DIR, "grounding-data.json");
 
 // Optional: smaller downloads for big text files. Install once with:  npm install compression
 try { app.use(require("compression")()); } catch (error) { /* not installed: works fine without it */ }
@@ -82,6 +83,7 @@ app.get("/api/category-history", (req, res) => sendJsonFile(res, CATEGORY_HISTOR
 
 // Single line diagram (panels, feeders and their cable status)
 app.get("/api/sld", (req, res) => sendJsonFile(res, SLD_FILE));
+app.get("/api/grounding", (req, res) => sendJsonFile(res, GROUND_FILE));
 
 // Bulletin board: every sub-folder of public/images/bulletin is a tab, e.g. "Electrical Team".
 // Images placed directly in the bulletin folder go into a "General" tab.

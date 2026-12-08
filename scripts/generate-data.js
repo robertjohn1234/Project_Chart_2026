@@ -5,6 +5,7 @@ const { generateScurve } = require("./generate-scurve");
 const { generateDaily } = require("./generate-daily");
 const { generateCategories } = require("./generate-categories");
 const { generateSld } = require("./generate-sld");
+const { generateGrounding } = require("./generate-grounding");
 
 const OUTPUT_FILE = path.join(DATA_DIR, "dashboard-data.json");
 // The weekly sheet: the new workbook calls it "Weekly Monitoring", the old one "Per week".
@@ -179,6 +180,12 @@ async function main() {
     await generateSld();
   } catch (error) {
     console.error("Single line diagram skipped:", error.message);
+  }
+  // And the grounding diagram (EGC / AGC). Also never stops the other dashboards.
+  try {
+    await generateGrounding();
+  } catch (error) {
+    console.error("Grounding diagram skipped:", error.message);
   }
 }
 

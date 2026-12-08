@@ -30,6 +30,14 @@ const SOURCES = {
       "Equipment Docs": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=392771693&single=true&output=csv"   // paste the "Publish to web" CSV link of the Equipment Docs tab here
     }
   },
+  // Grounding diagram (EGC / AGC): the "Grounding & Automation" tab. Its own source, so a missing link never stops the rest.
+  // In the Google Sheet: File → Share → Publish to web → add the "Grounding & Automation" tab (CSV, auto-republish).
+  ground: {
+    file: "",
+    tabs: {
+      "Grounding & Automation": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTCwf6sR3sEpS5DZaj2bS6cfHMQ2qA_xYSNoGmhisryMlLFDb4szcuA0wMbuacRAayc6PEu7jZlMebi/pub?gid=218582806&single=true&output=csv"
+    }
+  },
   scurve: { file: "scurve_Quickchart.xlsx", tabs: {} },
   daily:  { file: "daily activities.xlsx",  tabs: {} }
 };

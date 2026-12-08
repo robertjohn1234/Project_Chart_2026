@@ -137,6 +137,10 @@
           <input type="search" id="q" placeholder="Find a panel, e.g. SB.M.02" aria-label="Find a panel" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sugg">
           <div class="sugg" id="sugg" role="listbox"></div>
         </div>
+        <div class="seg" id="sysSeg" role="group" aria-label="System">
+          <button type="button" data-sys="power" aria-pressed="true">⚡ Power</button>
+          <button type="button" data-sys="ground" aria-pressed="false">⏚ Grounding</button>
+        </div>
         <div class="seg" id="areaSeg" role="group" aria-label="Area">
           <button type="button" data-a="ALL" aria-pressed="true">All areas</button>
           <button type="button" data-a="RML" aria-pressed="false">RML</button>
@@ -237,6 +241,12 @@
     let N = new Map(), roots = [], boxes = [], size = { w: 1, h: 1 };
     let selCub = null;   // the cubicle shown in the side panel
     let demo = false, area = "ALL", sel = null, hl = null, D = null, firstLoad = true;
+    // which diagram: "power" (Substation → MV → LV) or "ground" (primary ground → EGC / AGC buses → equipment)
+    let SYS = "power";
+    const GND = () => SYS === "ground";
+    const GLIVE = false;
+    const wd = (power, ground) => (GND() ? ground : power);   // wording for the current diagram
+    const ROOT = () => (GND() ? "PRIMARY GROUND" : "SUBSTATION");
     const view = { k: 1, x: 20, y: 20 };
     const MINZ = 0.03;   // smallest zoom: low enough to fit the whole tree on screen
 
@@ -250,9 +260,10 @@
       return "none";
     }
     // a source (the Substation) shows Energized as soon as a board it feeds is energized (e.g. MVSG-1)
-    const stateOf = n => (n.virtual ? "src"
+    const aggState = n => { const x = edgeState(n.lc || []); return x === "src" ? "none" : x; };   // metal-frame groups: from their cables
+    const stateOf = n => (n.agg ? aggState(n) : n.virtual ? "src"
       : !n.p ? ((n.kids || []).some(k => k.in.length && edgeState(k.in) === "en") ? "en" : "src")
-      : n.p === "__UNLINKED" && !n.in.length ? "nofeed" : edgeState(n.in));
+      : (n.p === "__UNLINKED" || n.p === "__UNTIED") && !n.in.length ? "nofeed" : edgeState(n.in));
     const pathTo = n => { const out = []; let x = n; while (x) { out.unshift(x); x = x.p ? N.get(x.p) : null; } return out; };
 
     function build(data) {
@@ -266,6 +277,28 @@
 
     function cards(data) {
       const real = [...N.values()].filter(n => !n.virtual && n.p);
+      if (GND()) {
+        const buses = real.filter(n => n.kind === "bus");
+        const ties = buses.flatMap(n => n.in.concat(n.also.flatMap(a => a.c)));
+        const eq = [...N.values()].flatMap(n => n.lc || []);
+        const all = eq.concat(ties), laid = all.filter(c => c.l).length, con = all.filter(c => c.l && c.tf && c.tt).length;
+        const pg = v => (all.length ? Math.round(100 * v / all.length) + "% of grounding cables" : "");
+        const items = [
+          ["Ground buses", buses.length, `${buses.filter(n => /^EGC/.test(n.id)).length} EGC · ${buses.filter(n => /^AGC/.test(n.id)).length} AGC`],
+          ["Bus taps & ties", ties.length, `${ties.filter(c => c.l && c.tf && c.tt).length} connected both ends`],
+          ["Grounding cables", all.length, (data.cables || all.length) + " EGC + AGC cables (Active)"],
+          ["Laid", laid, pg(laid)],
+          ["Connected both ends", con, pg(con)]
+        ];
+        $("summaryCards").innerHTML = items.map(([l, v, s], i) =>
+          `<div class="card${i === 4 ? " en" : ""}"><div class="card-label">${esc(l)}</div><div class="card-value">${Number(v).toLocaleString()}</div><div class="card-sub">${esc(s)}</div></div>`).join("");
+        $("headline").textContent = GLIVE ? `${con} / ${all.length} grounding cables connected` : `Grounding diagram: ${con} of ${all.length} EGC / AGC cables connected`;
+        $("reportDate").textContent = GLIVE ? "PRIMARY GROUND → EGC / AGC BUSES → EQUIPMENT · read live from Grounding & Automation · " + (data.asof || "?")
+          : "Primary ground → EGC / AGC buses → equipment · data from the last update (" + (data.asof || "?") + ")";
+        $("note").textContent = "Buses are tied to the primary ground grid by tap and bus-to-bus cables (EGC / AGC rows in Grounding & Automation, Active only). " +
+          "Each bus lists the equipment grounded to it; cables bonded to the metal frame are grouped by MPP / location. Connected = laid and both ends terminated.";
+        chips(); return;
+      }
       const feeders = real.flatMap(n => n.in.concat(n.also.flatMap(a => a.c)));
       const laid = feeders.filter(c => c.l).length, term = feeders.filter(c => c.l && c.tf && c.tt).length, en = feeders.filter(c => c.e).length;
       const pc = v => (feeders.length ? Math.round(100 * v / feeders.length) + "% of feeders" : "");
@@ -289,13 +322,13 @@
     function chips() {
       const count = { none: 0, part: 0, laid: 0, term: 0, en: 0 };
       for (const n of N.values()) { const s = stateOf(n); if (s in count) count[s]++; }
-      const order = ["none", "part", "laid", "term", "en"];
+      const order = GND() ? ["none", "part", "laid", "term"] : ["none", "part", "laid", "term", "en"];
       count.nofeed = [...N.values()].filter(n => stateOf(n) === "nofeed").length;
       if (count.nofeed) order.push("nofeed");
       $("chips").innerHTML = order.map(k =>
         `<button type="button" class="chip ${k}" data-k="${k}" aria-pressed="${hl === k}" style="--c:${ST[k].c}"><i></i>${ST[k].t} <b>${count[k]}</b></button>`).join("") +
-        `<span class="muted">panels · tap to highlight</span>` +
-        (D && !D.energizedColumn ? `<label><input type="checkbox" id="demo"${demo ? " checked" : ""}> Preview energized look</label>` : "");
+        `<span class="muted">${wd("panels", "buses & groups")} · tap to highlight</span>` +
+        (D && !D.energizedColumn && !GND() ? `<label><input type="checkbox" id="demo"${demo ? " checked" : ""}> Preview energized look</label>` : "");
       const dm = $("demo"); if (dm) dm.onchange = e => { demo = e.target.checked; chips(); draw(); if (sel) showSide(N.get(sel), false); };
     }
 
@@ -469,6 +502,19 @@
 
     // a load: small box with the equipment name and its cable
     const LT = { none: "Not laid", part: "Partly laid", laid: "Laid", term: "Terminated", en: "Energized" };
+    function applyLabels() {
+      const g = GND();
+      ST.term.t = LT.term = g ? "Connected" : "Terminated";
+      ST.term.long = g ? "Connected both ends" : "Terminated both ends";
+      ST.laid.long = g ? "Laid, not connected both ends" : "Laid, not fully terminated";
+      ST.none.long = g ? "Not laid" : "Feeder not laid";
+      ST.part.long = g ? "Partly laid" : "Feeder partly laid";
+      ST.nofeed.t = g ? "Not tied" : "No feeder";
+      ST.nofeed.long = g ? "Not tied to the primary ground in the list" : "No incoming feeder in the list";
+      ST.src.t = ST.src.long = g ? "Ground" : "Source";
+      $("q").placeholder = g ? "Find a bus or MPP, e.g. EGC BUS-9036" : $("q").dataset.ph || $("q").placeholder;
+      $("resetBtn").title = g ? "Back to the start: primary ground and its buses" : "Back to the start: Substation down to the transformers";
+    }
     function loadBox(n, l, fade) {
       const st = edgeState([l.c]), col = ST[st].c, on = selLoad === l.c;
       let name = String(l.c.to), lines = [name], size = 11;
@@ -519,7 +565,7 @@
     function showLoad(n, c) {
       const st = edgeState([c]);
       sideBody.innerHTML = `<h2>${esc(c.to)}</h2><span class="pill" style="background:${ST[st].c}">${LT[st]}</span>
-        <div class="muted">Load fed from <b>${esc(n.label)}</b></div>
+        <div class="muted">${wd("Load fed from", "Grounded to")} <b>${esc(n.label)}</b></div>${c.d ? `<div class="muted">${esc(c.d)}</div>` : ""}
         ${docsHtml(docsFor(docKey(c.to)))}
         <h3>Cable</h3><div class="table-wrap"><table>${head}<tbody>${rows([c])}</tbody></table></div>
         <div class="kids"><button type="button" data-id="${esc(n.id)}" style="--c:${ST[stateOf(n)].c}"><i></i>Back to ${esc(n.label)}</button></div>`;
@@ -584,8 +630,8 @@
         const hx = board ? W / 2 - Math.max(0, nIn - 1) / 2 * SS - BW - 12 : 0;   // switchgear: name block just left of the incomer line(s)
         const subRoom = (board ? BW - 40 : BW) - (n.virtual ? 20 : 28 + badgeW);
         const sub = board ? fitSub([`${n.cub.length} cubicles · feeds ${n.kids.length}`, `${n.cub.length} cubicles`, `${n.cub.length} cub.`], subRoom) : n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
-          : n.ld[0] ? fitSub([`${n.ld[0]} loads · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} loads · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
-          : n.kids.length ? fitSub([`feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""}`, `feeds ${n.kids.length}`], subRoom) : fitSub(["no loads listed", "no loads"], subRoom);
+          : n.ld[0] ? fitSub([`${n.ld[0]} ${wd("loads", "cables")} · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} ${wd("loads", "cables")} · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
+          : n.kids.length ? fitSub([`${wd("feeds", "ties")} ${n.kids.length} ${wd("panel", "bus")}${n.kids.length > 1 ? wd("s", "es") : ""}`, `${wd("feeds", "ties")} ${n.kids.length}`], subRoom) : fitSub([wd("no loads listed", "no equipment listed"), wd("no loads", "none")], subRoom);
         const nameY = fit.lines.length > 1 ? [24, 40] : [30];
         B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.bx0},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
           <rect width="${W}" height="${boxH(n)}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
@@ -627,7 +673,7 @@
     function resetView() {
       sel = null; hl = null; selCub = null; selLoad = null;
       for (const n of N.values()) { n.open = n.d < 4; n.lopen = false; }
-      draw(); chips(); centerOn(N.get("SUBSTATION") || roots[0], 1); closeSide();
+      draw(); chips(); centerOn(N.get(ROOT()) || roots[0], 1); closeSide();
       sideBody.innerHTML = '<p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p>';
     }
 
@@ -690,22 +736,22 @@
     const head = '<thead><tr><th>Cable</th><th class="c">Laid</th><th class="c">Term. from</th><th class="c">Term. to</th><th class="c">Energized</th></tr></thead>';
     function showSide(n, open) {
       if (n.virtual) {
-        sideBody.innerHTML = `<h2>${esc(n.label)}</h2><p class="muted">These boards feed others, but no MV / Mill LV cable in Cable Update brings power to them from the Substation chain. Check their incoming cable: missing, in another group, or spelled differently in FROM / TO.</p>
-          <h3>Boards to check</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>`;
+        sideBody.innerHTML = `<h2>${esc(n.label)}</h2><p class="muted">${wd("These boards feed others, but no MV / Mill LV cable in Cable Update brings power to them from the Substation chain. Check their incoming cable: missing, in another group, or spelled differently in FROM / TO.", "These buses have equipment grounded to them, but no tap or bus-to-bus cable in Grounding & Automation ties them to the primary ground. Check FROM / TO of their tap cable.")}</p>
+          <h3>${wd("Boards", "Buses")} to check</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>`;
       } else {
         const st = stateOf(n), par = n.p && N.get(n.p);
         const lp = n.ld[0] ? Math.round(100 * n.ld[1] / n.ld[0]) : 0, tp = n.ld[0] ? Math.round(100 * n.ld[2] / n.ld[0]) : 0;
         sideBody.innerHTML = `<h2>${esc(n.label)}</h2><span class="pill" style="background:${ST[st].c}">${ST[st].long}</span>
-          ${par && !par.virtual ? `<div class="muted">Fed from <b>${esc(par.label)}</b></div>` : ""}
+          ${par && !par.virtual ? `<div class="muted">${wd("Fed from", "Tied to")} <b>${esc(par.label)}</b></div>` : ""}
           ${docsHtml(docsFor(n.id))}
-          ${n.in.length ? `<h3>Incoming feeder${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
+          ${n.in.length ? `<h3>${wd("Incoming feeder", "Tap / tie cable")}${n.in.length > 1 ? "s" : ""}</h3><div class="table-wrap"><table>${head}<tbody>${rows(n.in)}</tbody></table></div>` : ""}
           ${isBoard(n) ? cubTable(n) : ""}
           ${(n.gens || []).map(g => `<h3>Standby source: ${esc(g.label)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(g.c)}</tbody></table></div>`).join("")}
-          ${n.also.map(a => `<h3>Also fed from ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
-          ${n.kids.length && !isBoard(n) ? `<h3>Feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
-          ${n.ld[0] ? `<h3>Loads (motors, devices): ${n.ld[0]} cables</h3>
+          ${n.also.map(a => `<h3>${wd("Also fed from", "Also tied to")} ${esc(a.from)}</h3><div class="table-wrap"><table>${head}<tbody>${rows(a.c)}</tbody></table></div>`).join("")}
+          ${n.kids.length && !isBoard(n) ? `<h3>${wd("Feeds", "Next:")} ${n.kids.length} ${n.id === "__FRAME" ? "group" : wd("panel", "bus")}${n.kids.length > 1 ? (n.id === "__FRAME" ? "s" : wd("s", "es")) : ""} – tap to go there</h3><div class="kids">${n.kids.map(k => `<button type="button" data-id="${esc(k.id)}" style="--c:${ST[stateOf(k)].c}"><i></i>${esc(k.label)}</button>`).join("")}</div>` : ""}
+          ${n.ld[0] ? `<h3>${wd("Loads (motors, devices)", "Grounded equipment")}: ${n.ld[0]} cables</h3>
             <div class="muted">Laid ${n.ld[1]} of ${n.ld[0]} (${lp}%)</div><div class="meter"><span style="width:${lp}%"></span></div>
-            <div class="muted">Terminated both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
+            <div class="muted">${wd("Terminated", "Connected")} both ends ${n.ld[2]} of ${n.ld[0]} (${tp}%)</div><div class="meter"><span style="width:${tp}%"></span></div>
             ${n.ld[3] ? `<div class="muted">Energized ${n.ld[3]} of ${n.ld[0]}</div>` : ""}
             ${hasLoads(n) ? `<div class="kids" style="margin-top:8px">${n.lc.map((c, i) => `<button type="button" class="ldb" data-id="${esc(n.id)}" data-i="${i}" style="--c:${ST[edgeState([c])].c}"><i></i>${esc(c.to)}</button>`).join("")}</div>` : ""}` : ""}`;
       }
@@ -857,12 +903,18 @@
     for (const b of document.querySelectorAll("#areaSeg button")) b.addEventListener("click", () => {
       setArea(b.dataset.a);
       if (area !== "ALL") for (const n of N.values()) if (n.a === area) for (const x of pathTo(n)) if (x !== n) x.open = true;
-      draw(); if (area === "ALL") centerOn(N.get("SUBSTATION") || roots[0], 1); else fitAll();
+      draw(); if (area === "ALL") centerOn(N.get(ROOT()) || roots[0], 1); else fitAll();
     });
 
     function showSetup() {
       $("summaryCards").innerHTML = ""; $("chips").innerHTML = "";
       $("reportDate").textContent = "Not set up yet";
+      if (GND()) {
+        sideBody.innerHTML = `<div class="setup"><h2>Set up the grounding data</h2><ol>
+          <li>In the Google Sheet: File → Share → Publish to web → add the <b>Grounding &amp; Automation</b> tab (CSV, automatically republish).</li>
+          <li>Run update-dashboard.bat (the link is already in <code>scripts/sheets.js</code>, source "ground").</li></ol></div>`;
+        svg.innerHTML = ""; side.classList.add("open"); return;
+      }
       sideBody.innerHTML = `<div class="setup"><h2>Set up the diagram data</h2><ol>
         <li>In the Google Sheet add a tab <b>SLD Data</b> and in A1 paste:<br><code>=QUERY('Cable Update'!A4:L,"select * where (H='MV' or H='Mill LV') and J='Active'",1)</code></li>
         <li>File → Share → Publish to web → add <b>SLD Data</b> as CSV.</li>
@@ -874,13 +926,13 @@
       const status = $("status");
       try {
         if (manual === true) status.textContent = "Loading the diagram...";
-        const res = await fetch("/api/sld", { cache: "no-store" });
+        const res = await fetch(GND() ? "/api/grounding" : "/api/sld", { cache: "no-store" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
         D = data;
         if (data.setup || !data.nodes || !data.nodes.length) { showSetup(); status.textContent = "Waiting for the SLD Data tab"; return; }
         build(data); cards(data); draw();
-        if (firstLoad) { centerOn(N.get("SUBSTATION") || roots[0], 1); firstLoad = false; }
+        if (firstLoad) { centerOn(N.get(ROOT()) || roots[0], 1); firstLoad = false; }
         if (sel && N.has(sel)) showSide(N.get(sel), false);
         status.textContent = "Connected | Last checked: " + new Date().toLocaleTimeString();
       } catch (error) {
@@ -888,6 +940,16 @@
       }
     }
     $("refreshButton").addEventListener("click", () => refreshData(true));
+    $("q").dataset.ph = $("q").placeholder;
+    for (const b of document.querySelectorAll("#sysSeg button")) b.addEventListener("click", () => {
+      if (b.dataset.sys === SYS) return;
+      SYS = b.dataset.sys; applyLabels();
+      for (const x of document.querySelectorAll("#sysSeg button")) x.setAttribute("aria-pressed", String(x.dataset.sys === SYS));
+      N = new Map(); roots = []; sel = null; hl = null; selCub = null; selLoad = null; selGen = null; demo = false; firstLoad = true;
+      closeSide(); crumbs(); svg.innerHTML = "";
+      sideBody.innerHTML = `<p class="muted">${wd("Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.", "Tap a bus to see its tap / tie cable and the equipment grounded to it. Metal-frame bonds are grouped by MPP / location.")}</p>`;
+      refreshData(true);
+    });
     $("layoutBtn").addEventListener("click", () => {
       compact = !compact;
       $("layoutBtn").textContent = compact ? "Compact" : "Wide";
