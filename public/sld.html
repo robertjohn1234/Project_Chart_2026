@@ -145,6 +145,7 @@
         </div>
         <button type="button" class="tbtn" id="resetBtn" title="Back to the start: Substation down to the transformers">Reset view</button>
         <button type="button" class="tbtn" id="expandBtn">Open everything</button>
+        <button type="button" class="tbtn" id="layoutBtn" aria-pressed="true" title="Compact stacks long rows of panels and loads in columns; Wide puts them side by side">Compact</button>
       </div>
       <div class="chips" id="chips" aria-label="Status – tap one to highlight those panels"></div>
     </section>
@@ -192,6 +193,8 @@
     const BW = 184, BH = 82, CW = 202, RH = 184;     // box size, column step, level step
     const SS = 86, SH = 36, BBH = BH + SH + 10;      // switchgear: cubicle step, cubicle height, board height
     const LW = 144, LBW = 132, LBH = 54;             // loads (motors, cranes, devices): column step, box size
+    let compact = true;                              // compact: long rows of leaf panels / loads are stacked in columns
+    const SP = 26, SROWS = 6, LROWS = 8, SGAP = 16, LGAP = 10;   // stack: spine room, rows per column, gaps
     const hasLoads = n => !!(n.lc && n.lc.length);
     const GW = 156, GH = 66, GG = 60;                // standby source (genset) box beside a panel: width, height, gap
     const genRoom = n => (n.gens && n.gens.length ? GW + GG : 0);
@@ -307,11 +310,11 @@
     function layout() {
       boxes = []; let cur = 0;
       const shift = (from, d) => {
-        for (let i = from; i < boxes.length; i++) { const b = boxes[i]; b.cx += d; b.bx0 += d; b.bx1 += d; if (b.slots) for (const sl of b.slots) sl.cx += d; if (b.vl) for (const l of b.vl) l.cx += d; }
+        for (let i = from; i < boxes.length; i++) { const b = boxes[i]; b.cx += d; b.bx0 += d; b.bx1 += d; if (b.slots) for (const sl of b.slots) sl.cx += d; if (b.vl) for (const l of b.vl) l.cx += d; if (b.stack) for (const c of b.stack) c.x += d; if (b.lstack) for (const c of b.lstack) c.x += d; }
       };
       function place(n) {
         const start = cur, first = boxes.length;
-        n.vk = []; n.slots = null; n.vl = [];
+        n.vk = []; n.slots = null; n.vl = []; n.stack = null; n.lstack = null; n.stacked = false; n.chainPrev = null;
         const ks = n.open ? n.kids.filter(inArea) : [];
         if (isBoard(n)) {
           n.slots = []; const used = new Set();
@@ -330,15 +333,63 @@
           }
           // the incomer lands in the middle, so the line from above stays straight
           n.cx = (n.bx0 + n.bx1) / 2;
-          if (n.bx1 - n.bx0 < BW) { n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2; }
+          const minW = 2 * BW + 24;                                  // room for the name block left of the incomer line
+          if (n.bx1 - n.bx0 < minW) { n.bx0 = n.cx - minW / 2; n.bx1 = n.cx + minW / 2; }
         } else {
           const ls = n.open && n.lopen && !n.virtual ? n.lc || [] : [];
           n.vl = [];
+          // compact: when every child is a closed leaf panel, stack them in columns of SROWS under a side "spine"
+          const isLeaf = k => !isBoard(k) && !k.gens && !(k.open && (k.kids.some(inArea) || (k.lopen && hasLoads(k))));
+          // a short chain (panel → one panel → … → end panel) stacks as one unit, its boxes one under the other
+          const chainOf = k => {
+            const out = [];
+            for (let x = k; x; ) {
+              if (isBoard(x) || x.gens) return null;
+              out.push(x);
+              if (isLeaf(x)) return out.length <= SROWS ? out : null;
+              const vis = x.kids.filter(inArea);
+              if (vis.length !== 1 || (x.lopen && hasLoads(x))) return null;
+              x = vis[0];
+            }
+            return null;
+          };
+          const chains = new Map();
+          if (compact) for (const k of ks) { const c = chainOf(k); if (c) chains.set(k, c); }
+          const leaves = ks.filter(k => chains.has(k));
+          const leafKids = leaves.length >= 2 && (leaves.length >= 3 || leaves.length < ks.length);
           if (!ks.length && !ls.length) n.cx = cur + CW / 2;
           else {
-            ks.forEach(place);
-            ls.forEach((c, i) => { n.vl.push({ c, i, cx: cur + LW / 2, y: (n.d + 1) * RH }); cur += LW; });
-            const xs = ks.map(k => k.cx).concat(n.vl.map(l => l.cx));
+            const xs = [];
+            const branchKids = leafKids ? ks.filter(k => !leaves.includes(k)) : ks;
+            branchKids.forEach(place); xs.push(...branchKids.map(k => k.cx));   // children with their own branches: side by side
+            if (leafKids) {                                                    // the rest (end panels): stacked in columns
+              n.stack = []; let row = SROWS;
+              leaves.forEach(k => {
+                const ch = chains.get(k);
+                if (row + ch.length > SROWS) { n.stack.push({ x: cur + SP / 2, last: 0 }); cur += SP + CW; row = 0; }
+                const col = n.stack[n.stack.length - 1];
+                ch.forEach((x, j) => {
+                  x.vk = []; x.slots = null; x.vl = []; x.stack = null; x.lstack = null; x.stacked = true;
+                  x.chainPrev = j ? ch[j - 1] : null;                 // drawn joined to the box above it
+                  x.cx = col.x + SP / 2 + CW / 2; x.bx0 = x.cx - BW / 2; x.bx1 = x.cx + BW / 2;
+                  x.y = (n.d + 1) * RH + (row + j) * (BH + SGAP);
+                  boxes.push(x);
+                });
+                col.last = k.y + BH / 2; row += ch.length;
+              });
+              xs.push(n.stack[0].x, n.stack[n.stack.length - 1].x);
+            }
+            if (ls.length) {
+              if (compact && ls.length > 3) {                        // loads: columns of LROWS
+                n.lstack = [];
+                ls.forEach((c, i) => {
+                  if (i % LROWS === 0) { n.lstack.push({ x: cur + SP / 2, last: 0 }); cur += SP + LW; }
+                  const col = n.lstack[n.lstack.length - 1], y = (n.d + 1) * RH + (i % LROWS) * (LBH + LGAP);
+                  n.vl.push({ c, i, cx: col.x + SP / 2 + LW / 2, y, col }); col.last = y + LBH / 2;
+                });
+                xs.push(n.lstack[0].x, n.lstack[n.lstack.length - 1].x);
+              } else { ls.forEach((c, i) => { n.vl.push({ c, i, cx: cur + LW / 2, y: (n.d + 1) * RH }); cur += LW; }); xs.push(...n.vl.map(l => l.cx)); }
+            }
             n.cx = (Math.min(...xs) + Math.max(...xs)) / 2;
           }
           n.vk = ks; n.bx0 = n.cx - BW / 2; n.bx1 = n.cx + BW / 2;
@@ -350,7 +401,8 @@
         n.y = n.d * RH; boxes.push(n);
       }
       roots.filter(inArea).forEach((r, i) => { if (i) cur += CW; place(r); });
-      return { w: cur, h: (Math.max(0, ...boxes.map(b => b.d + (b.vl.length ? 1 : 0))) + 1) * RH };
+      const bottom = Math.max(0, ...boxes.map(b => b.y + boxH(b)), ...boxes.flatMap(b => b.vl.map(l => l.y + LBH)));
+      return { w: cur, h: bottom + RH - BH };
     }
 
     // busbar with its row of cubicles (numbers from FROM / TO, e.g. MVSG2.5 -> 2.5)
@@ -360,9 +412,15 @@
       return t + "…";
     }
     // a busbar is drawn live (green) once its panel is energized, otherwise dark
+    const chainRoot = x => { while (x.chainPrev) x = x.chainPrev; return x; };
     const busColor = n => (stateOf(n) === "en" ? ST.en.c : "#1e293b");
     function boardRow(n) {
       const W = n.bx1 - n.bx0, yb = BH - 2, sw = SS - 10, out = [], bus = busColor(n);
+      n.cub.filter(c => c.dir === "in").forEach((c, j, all) => {           // incomer: from the top edge down into the busbar
+        const x = W / 2 + (j - (all.length - 1) / 2) * SS, st = edgeState([c.c]);
+        const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+        out.push(`<line x1="${x}" y1="0" x2="${x}" y2="${yb}" stroke="${ST[st].c}" stroke-width="${st === "en" ? 6 : st === "term" ? 3.5 : 2.6}"${dash}/>`);
+      });
       out.push(`<line x1="8" y1="${yb}" x2="${W - 8}" y2="${yb}" stroke="${bus}" stroke-width="${bus === "#1e293b" ? 5 : 6}" stroke-linecap="round"/>`);
       n.slots.forEach(sl => {
         const i = n.cub.indexOf(sl.c), x = sl.cx - n.bx0, st = edgeState([sl.c.c]), col = ST[st].c, isIn = sl.c.dir === "in";
@@ -486,21 +544,33 @@
         const x0 = n.cx, yb = n.y + BH + (RH - BH) / 2;
         const bus = n.virtual ? "#1e293b" : busColor(n), live = bus !== "#1e293b";
         L.push(`<line x1="${x0}" y1="${n.y + BH}" x2="${x0}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 4 : 2.5}"/>`);
-        if (n.vk.length + n.vl.length > 1) {
-          const xs = n.vk.map(k => k.cx).concat(n.vl.map(l => l.cx)), xa = Math.min(...xs), xb = Math.max(...xs);
-          L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 5 : 4}" stroke-linecap="round"/>`);
+        const dashOf = st => (st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "");
+        const wOf = st => (st === "en" ? 6 : st === "term" ? 3.5 : 2.6);
+        // the bus reaches every drop: panels side by side, stack spines and loads
+        const tops = n.vk.filter(k => !k.stacked).map(k => k.cx).concat(n.stack ? n.stack.map(c => c.x) : [], n.lstack ? n.lstack.map(c => c.x) : n.vl.map(l => l.cx));
+        const xa = Math.min(x0, ...tops), xb = Math.max(x0, ...tops);
+        if (xb > xa) L.push(`<line x1="${xa}" y1="${yb}" x2="${xb}" y2="${yb}" stroke="${bus}" stroke-width="${live ? 5 : 4}" stroke-linecap="round"/>`);
+        for (const x of boxes) if (x.chainPrev && x.chainPrev.stacked && n.vk.includes(chainRoot(x))) {   // chain: box → box below
+          const st = edgeState(x.in), fade = hl && stateOf(x) !== hl;
+          L.push(`<line x1="${x.cx}" y1="${x.chainPrev.y + BH}" x2="${x.cx}" y2="${x.y}" stroke="${ST[st].c}" stroke-width="${wOf(st)}"${dashOf(st)}${fade ? ' opacity=".25"' : ""}/>`);
         }
+        for (const c of (n.stack || []).concat(n.lstack || []))     // compact columns: a spine down the left side
+          L.push(`<line x1="${c.x}" y1="${yb}" x2="${c.x}" y2="${c.last}" stroke="${bus}" stroke-width="${live ? 4 : 2.5}"/>`);
         for (const k of n.vk) {
-          const st = k.virtual ? "src" : edgeState(k.in), xk = k.cx, fade = hl && stateOf(k) !== hl;
-          const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
-          const w = st === "en" ? 6 : st === "term" ? 3.5 : 2.6;
-          L.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${ST[st].c}" stroke-width="${w}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+          const st = k.virtual ? "src" : edgeState(k.in), fade = hl && stateOf(k) !== hl;
+          if (k.stacked) {                                       // stub from the spine into the box
+            const col = n.stack.find(c => Math.abs(c.x + SP / 2 + CW / 2 - k.cx) < 1), ym = k.y + BH / 2;
+            L.push(`<line x1="${col.x}" y1="${ym}" x2="${k.bx0}" y2="${ym}" stroke="${ST[st].c}" stroke-width="${wOf(st)}"${dashOf(st)}${fade ? ' opacity=".25"' : ""}/>`);
+            continue;
+          }
+          const xk = k.cx;
+          L.push(`<line x1="${xk}" y1="${yb}" x2="${xk}" y2="${k.y}" stroke="${ST[st].c}" stroke-width="${wOf(st)}"${dashOf(st)}${fade ? ' opacity=".25"' : ""}/>`);
           if (k.in.length > 1) L.push(`<text x="${xk + 6}" y="${yb + 18}" font-size="11" fill="#64748b">${k.in.length} cables</text>`);
         }
-        for (const l of n.vl) {                                 // loads: one drop per cable
-          const st = edgeState([l.c]), fade = hl && st !== hl;
-          const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
-          L.push(`<line x1="${l.cx}" y1="${yb}" x2="${l.cx}" y2="${l.y}" stroke="${ST[st].c}" stroke-width="${st === "en" ? 5 : st === "term" ? 3 : 2.2}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+        for (const l of n.vl) {                                 // loads: one cable each
+          const st = edgeState([l.c]), fade = hl && st !== hl, w = st === "en" ? 5 : st === "term" ? 3 : 2.2;
+          if (l.col) { const ym = l.y + LBH / 2; L.push(`<line x1="${l.col.x}" y1="${ym}" x2="${l.cx - LBW / 2}" y2="${ym}" stroke="${ST[st].c}" stroke-width="${w}"${dashOf(st)}${fade ? ' opacity=".25"' : ""}/>`); }
+          else L.push(`<line x1="${l.cx}" y1="${yb}" x2="${l.cx}" y2="${l.y}" stroke="${ST[st].c}" stroke-width="${w}"${dashOf(st)}${fade ? ' opacity=".25"' : ""}/>`);
           B.push(loadBox(n, l, fade));
         }
       }
@@ -510,7 +580,8 @@
         const lp = n.ld[0] ? n.ld[1] / n.ld[0] : 0;
         const badgeW = textW(s.t, 10.5, true) + 16;
         const W = n.bx1 - n.bx0, board = isBoard(n);
-        const hx = board ? (W - BW) / 2 : 0;          // wide switchgear: name block sits in the middle, under the incomer
+        const nIn = board ? n.cub.filter(c => c.dir === "in").length : 0;
+        const hx = board ? W / 2 - Math.max(0, nIn - 1) / 2 * SS - BW - 12 : 0;   // switchgear: name block just left of the incomer line(s)
         const subRoom = (board ? BW - 40 : BW) - (n.virtual ? 20 : 28 + badgeW);
         const sub = board ? fitSub([`${n.cub.length} cubicles · feeds ${n.kids.length}`, `${n.cub.length} cubicles`, `${n.cub.length} cub.`], subRoom) : n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
           : n.ld[0] ? fitSub([`${n.ld[0]} loads · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} loads · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
@@ -518,7 +589,7 @@
         const nameY = fit.lines.length > 1 ? [24, 40] : [30];
         B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.bx0},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
           <rect width="${W}" height="${boxH(n)}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
-          <rect x="${hx}" width="${board ? BW : W}" height="6" rx="3" fill="${s.c}"/>
+          <rect x="${board ? W / 2 - BW / 2 : 0}" width="${board ? BW : W}" height="6" rx="3" fill="${s.c}"/>
           <title>${esc(n.label)}</title><g transform="translate(${hx},0)">
           ${fit.lines.map((l, i) => `<text x="10" y="${nameY[i]}" font-size="${fit.size}" font-weight="700" fill="#0f172a">${esc(l)}</text>`).join("")}
           ${n.virtual ? "" : `<rect x="10" y="50" width="${badgeW}" height="17" rx="8.5" fill="${s.c}"/><text x="${10 + badgeW / 2}" y="62.5" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">${s.t}</text>`}
@@ -528,7 +599,7 @@
           ${docTag(n, hx + BW - 56)}
           ${n.kids.length || (hasLoads(n) && !board) ? (board
             ? `<g class="tg" data-id="${esc(n.id)}"><circle cx="${hx + BW - 20}" cy="24" r="11" fill="#fff" stroke="#64748b"/><text x="${hx + BW - 20}" y="29" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${n.open ? "−" : "+"}</text></g>`
-            : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${BW / 2}" cy="${BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${BW / 2}" y="${BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${expanded(n) ? "−" : "+"}</text></g>`) : ""}
+            : `<g class="tg" data-id="${esc(n.id)}"><circle cx="${n.stacked ? BW : BW / 2}" cy="${n.stacked ? BH / 2 : BH + 13}" r="11" fill="#fff" stroke="#64748b"/><text x="${n.stacked ? BW : BW / 2}" y="${n.stacked ? BH / 2 + 5 : BH + 18}" font-size="15" font-weight="700" text-anchor="middle" fill="#0f172a">${expanded(n) ? "−" : "+"}</text></g>`) : ""}
         </g>`);
       }
       for (const n of boxes) if (n.gens) n.gens.forEach((g, j) => B.push(genBox(n, g, j)));
@@ -817,6 +888,13 @@
       }
     }
     $("refreshButton").addEventListener("click", () => refreshData(true));
+    $("layoutBtn").addEventListener("click", () => {
+      compact = !compact;
+      $("layoutBtn").textContent = compact ? "Compact" : "Wide";
+      $("layoutBtn").setAttribute("aria-pressed", String(compact));
+      draw();
+      const n = sel && N.get(sel); if (n) centerOn(n);
+    });
     refreshData();
   })();
   </script>
