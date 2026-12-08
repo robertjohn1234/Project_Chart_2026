@@ -38,6 +38,16 @@ function todayText() {
 }
 
 async function generateGrounding() {
+  try {
+    await build();
+  } catch (error) {
+    // keep a small file so the page can say what is missing instead of failing to load
+    fs.writeFileSync(OUTPUT_FILE, JSON.stringify({ setup: true, system: "ground", error: error.message, nodes: [] }), "utf8");
+    throw error;
+  }
+}
+
+async function build() {
   console.log("Reading the grounding diagram data...");
   const workbook = await loadWorkbook("ground");
   const sheet = workbook && workbook.getWorksheet(TAB);

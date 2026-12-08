@@ -665,6 +665,7 @@
       view.x = size.w * view.k <= W - 80 ? (W - 60 - size.w * view.k) / 2 : 20; view.y = 20; apply();
     }
     function centerOn(n, k) {
+      if (!n) return;                                  // nothing drawn yet (e.g. data not loaded)
       const W = fig.clientWidth, H = fig.clientHeight;
       if (k) view.k = k;
       view.x = W / 2 - mid(n) * view.k;
@@ -674,7 +675,8 @@
       sel = null; hl = null; selCub = null; selLoad = null;
       for (const n of N.values()) { n.open = n.d < 4; n.lopen = false; }
       draw(); chips(); centerOn(N.get(ROOT()) || roots[0], 1); closeSide();
-      sideBody.innerHTML = '<p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p>';
+      if (!N.size) { if (D && D.setup) showSetup(); return; }
+      sideBody.innerHTML = `<p class="muted">${wd("Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.", "Tap a bus to see its tap / tie cable and the equipment grounded to it. Metal-frame bonds are grouped by MPP / location.")}</p>`;
     }
 
     function crumbs() {
@@ -912,7 +914,9 @@
       if (GND()) {
         sideBody.innerHTML = `<div class="setup"><h2>Set up the grounding data</h2><ol>
           <li>In the Google Sheet: File → Share → Publish to web → add the <b>Grounding &amp; Automation</b> tab (CSV, automatically republish).</li>
-          <li>Run update-dashboard.bat (the link is already in <code>scripts/sheets.js</code>, source "ground").</li></ol></div>`;
+          <li>Run update-dashboard.bat (the link is already in <code>scripts/sheets.js</code>, source "ground"). Its window should show <i>Grounding diagram: … EGC / AGC cables</i>.</li></ol>
+          ${D && D.error ? `<p class="warn">Last update said: ${esc(D.error)}</p>` : ""}</div>`;
+        N = new Map(); roots = [];
         svg.innerHTML = ""; side.classList.add("open"); return;
       }
       sideBody.innerHTML = `<div class="setup"><h2>Set up the diagram data</h2><ol>
@@ -928,6 +932,7 @@
         if (manual === true) status.textContent = "Loading the diagram...";
         const res = await fetch(GND() ? "/api/grounding" : "/api/sld", { cache: "no-store" });
         const data = await res.json();
+        if (!res.ok && GND()) { D = { setup: true, error: data.error }; showSetup(); status.textContent = "Grounding data not generated yet"; return; }
         if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
         D = data;
         if (data.setup || !data.nodes || !data.nodes.length) { showSetup(); status.textContent = "Waiting for the SLD Data tab"; return; }
