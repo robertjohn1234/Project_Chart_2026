@@ -373,7 +373,7 @@
   // -------------------------------------------------------------------- start
   function lightCharts() {
     // Chart.js animates for 1 second by default. A short one feels smoother when you switch tabs.
-    if (window.Chart && Chart.defaults) { try { Chart.defaults.animation = { duration: 250 }; } catch (e) {} }
+    if (window.Chart && Chart.defaults && Chart.defaults.animation) { try { Chart.defaults.animation.duration = 250; } catch (e) {} }
   }
   function start() {
     lightCharts();
