@@ -63,6 +63,15 @@ function cubicleOf(name) {
   const m = String(name || "").trim().toUpperCase().match(/^MVSG-?(\d+)\.(\d+)$/);
   return m ? m[1] + "." + m[2] : null;
 }
+// ZONE text → short area name; route descriptions ("Substation to ECR1", "ECR1 to ECR2, …") are not an area
+function zoneName(z) {
+  z = String(z || "").replace(/\s+/g, " ").trim();
+  const m = z.match(/^Zone\s*\d+\s*-\s*(.+)$/i);
+  if (m) return m[1].trim().toUpperCase();
+  if (!z || /\bto\b/i.test(z) || /^unassigned$/i.test(z)) return "";
+  return z;
+}
+const bestVote = m => (m ? Object.keys(m).sort((a, b) => m[b] - m[a])[0] : "");
 function areaOf(key) {
   if (key.startsWith("RML+") || key.startsWith("RL+")) return "RML";
   if (key.startsWith("CBD+")) return "CBD";
@@ -122,9 +131,10 @@ async function generateSld() {
     if ("CABLE TAG" in keys) { headRow = r; H = keys; break; }
   }
   const col = (...names) => { for (const n of names) if (H[n]) return H[n]; return 0; };
+  const zoneVotes = new Map();
   const C = {
     tag: col("CABLE TAG"), laid: col("CABLE LAYING", "LAID"), from: col("FROM"), tf: col("TERMINATION (FROM)", "TERM. FROM"),
-    to: col("TO"), tt: col("TERMINATION (TO)", "TERM. TO"), group: col("GROUP"), status: col("STATUS"), energized: col("ENERGIZED")
+    to: col("TO"), tt: col("TERMINATION (TO)", "TERM. TO"), group: col("GROUP"), status: col("STATUS"), energized: col("ENERGIZED"), zone: col("ZONE")
   };
   const missing = Object.entries(C).filter(([k, v]) => !v && k !== "energized").map(([k]) => k);
   if (!headRow || missing.length) {
@@ -146,6 +156,9 @@ async function generateSld() {
       t: tag, f: from, to, l: isTrue(row.getCell(C.laid)), tf: isTrue(row.getCell(C.tf)), tt: isTrue(row.getCell(C.tt)),
       e: C.energized ? isTrue(row.getCell(C.energized)) : false
     });
+    // area of a panel = the ZONE most of its outgoing cables carry (Zone1 - RML → RML, ECR1, ECR RollShop, RM…)
+    const z = zoneName(C.zone ? text(row.getCell(C.zone)) : "");
+    if (z) { const k = panelKey(from), m = zoneVotes.get(k) || {}; m[z] = (m[z] || 0) + 1; zoneVotes.set(k, m); }
   }
 
   // panels, feeders and loads
@@ -236,7 +249,7 @@ async function generateSld() {
     const fromKeys = [...feeders.keys()].filter(f => f.endsWith("|" + k)).map(f => f.split("|")[0]);
     const also = fromKeys.filter(a => a !== p && !isGen.has(a)).map(a => ({ from: best(a), c: feeders.get(a + "|" + k) }));
     const gs = fromKeys.filter(a => isGen.has(a)).map(a => ({ id: a, label: best(a), c: feeders.get(a + "|" + k) }));
-    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0], ...(cubicles.has(k) ? { cub: cubicles.get(k) } : {}),
+    return { id: k, label: k === rootKey ? "Substation" : best(k), p, a: areaOf(k), z: k === rootKey ? "Substation" : bestVote(zoneVotes.get(k)), in: p ? feeders.get(p + "|" + k) || [] : [], also, ld: loads.get(k) || [0, 0, 0, 0], ...(cubicles.has(k) ? { cub: cubicles.get(k) } : {}),
       ...(loadList.has(k) && !cubicles.has(k) ? { lc: loadList.get(k).sort((x, y) => natural(x.to, y.to)) } : {}),
       ...(gs.length ? { gens: gs } : {}) };
   });

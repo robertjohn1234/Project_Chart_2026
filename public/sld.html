@@ -426,7 +426,9 @@
     }
 
     // area filter keeps the path down to that area's panels
-    function inArea(n) { return area === "ALL" || n.virtual || !n.p || n.a === area || n.kids.some(inArea); }
+    // area = the location in the ZONE column (ECR1, ECR2, RML, FIN …) – the same one the area frames show
+    const areaOfN = n => areaKey(n) || n.a || "";
+    function inArea(n) { return area === "ALL" || n.virtual || !n.p || areaOfN(n) === area || n.kids.some(inArea); }
 
     // compact: line up every level of the tree on one row. A level starts below the tallest stack / board of the level
     // above it (instead of a fixed step), so all boxes of the same level share the same top edge across the diagram.
@@ -947,7 +949,7 @@
     function closeSide() { side.classList.remove("open"); }
     // list of the panels with one status (from the chips) – tap one to go there
     function showList(k) {
-      const list = [...N.values()].filter(n => stateOf(n) === k && (area === "ALL" || n.a === area))
+      const list = [...N.values()].filter(n => stateOf(n) === k && (area === "ALL" || areaOfN(n) === area))
         .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
       sideBody.innerHTML = `<h2>${esc(ST[k].long)}</h2><span class="pill" style="background:${ST[k].c}">${list.length} panel${list.length === 1 ? "" : "s"}</span>
         <p class="muted">Highlighted in the diagram. Tap a name to go to it; tap the chip again to clear.</p>
@@ -967,14 +969,14 @@
       const m = q.value.trim().toUpperCase().match(/^(?:MVSG-?)?(\d+\.\d+)$/);
       if (m) for (const n of N.values()) if (n.cub) n.cub.forEach((c, i) => { if (c.no === m[1]) hits.unshift(Object.assign(Object.create(n), { _cub: i, _lbl: n.label + " · cubicle " + c.no + (c.dir === "in" ? " (incomer)" : " → " + c.other) })); });
       act = -1;
-      sugg.innerHTML = hits.length ? hits.map((n, i) => `<button type="button" role="option" data-i="${i}">${esc(n._lbl || n.label)} <small>${esc(ST[stateOf(n)].t)} · ${esc(n.a)}</small></button>`).join("")
+      sugg.innerHTML = hits.length ? hits.map((n, i) => `<button type="button" role="option" data-i="${i}">${esc(n._lbl || n.label)} <small>${esc(ST[stateOf(n)].t)} · ${esc(lookOf(areaOfN(n) || n.a)[0])}</small></button>`).join("")
         : k ? '<div class="muted" style="padding:12px 14px">No panel with that name</div>' : "";
       const open = !!k; sugg.classList.toggle("open", open); q.setAttribute("aria-expanded", String(open));
     }
     function pick(i) {
       const n = hits[i]; if (!n) return;
       sugg.classList.remove("open"); q.setAttribute("aria-expanded", "false"); q.value = n._lbl || n.label;
-      if (area !== "ALL" && n.a !== area) setArea("ALL");
+      if (area !== "ALL" && areaOfN(n) !== area) setArea("ALL");
       if (n._cub !== undefined) { const b = N.get(n.id); selectNode(b); openCub(b, n._cub); return; }
       selectNode(n);
     }
@@ -1112,7 +1114,7 @@
     });
     // area list: from the data (RML, FIN, CBD, ECR1 …), in the same order as the area frames
     function areaOptions() {
-      const have = [...new Set([...N.values()].filter(n => !n.virtual && n.p && n.a && n.a !== "MV/ECR").map(n => n.a))]
+      const have = [...new Set([...N.values()].filter(n => !n.virtual && n.p).map(areaOfN).filter(a => a && a !== "MV/ECR" && a !== "Substation"))]
         .sort((a, b) => areaRank(a) - areaRank(b) || a.localeCompare(b));
       if (area !== "ALL" && !have.includes(area)) area = "ALL";
       const sl = $("areaSel");
@@ -1122,7 +1124,7 @@
     function setArea(a) { area = a; $("areaSel").value = a; }
     $("areaSel").addEventListener("change", e => {
       setArea(e.target.value);
-      if (area !== "ALL") for (const n of N.values()) if (n.a === area) for (const x of pathTo(n)) if (x !== n) x.open = true;
+      if (area !== "ALL") for (const n of N.values()) if (areaOfN(n) === area) for (const x of pathTo(n)) if (x !== n) x.open = true;
       draw(); if (area === "ALL") centerOn(N.get(ROOT()) || roots[0], 1); else fitAll();
     });
 
