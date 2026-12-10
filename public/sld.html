@@ -11,7 +11,16 @@
     /* Styles used only on this page */
     :root { --st-none: #8a94a0; --st-part: #c2410c; --st-laid: #d48a16; --st-term: #1f64a8; --st-en: #16a34a; --st-src: #1e293b; }
     .cards.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .card-sub { font-size: 12px; margin-top: 4px; opacity: 0.75; }
+    /* slim header + one-row stats so the page opens on the diagram */
+    .page-heading.slim { margin-bottom: 10px; }
+    .page-heading.slim h1 { font-size: clamp(17px, 2vw, 22px); margin: 0; }
+    .page-heading.slim p { margin: 2px 0 0; font-size: 13px; }
+    .page-heading.slim #refreshButton { min-height: 38px; padding: 6px 14px; }
+    .cards.five { gap: 8px; margin-bottom: 10px; }
+    .cards.five .card { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 8px 14px; min-height: 0; }
+    .cards.five .card-value { order: -1; font-size: 24px; margin: 0; line-height: 1.1; }
+    .cards.five .card-label { font-size: 12.5px; margin: 0; }
+    .card-sub { font-size: 11.5px; margin-top: 0; opacity: 0.7; }
     .card.en .card-value { color: var(--st-en); }
 
     /* toolbar */
@@ -28,12 +37,30 @@
     .seg button, .tbtn { font: inherit; min-height: 44px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; cursor: pointer; box-shadow: none; font-weight: 600; }
     .seg button:hover, .tbtn:hover { background: #f1f5f9; }
     .seg button[aria-pressed="true"] { background: var(--brand-blue, #0065B2); border-color: var(--brand-blue, #0065B2); color: #fff; }
+    #sysSeg, #viewSeg, .seg.sm { gap: 0; flex-wrap: nowrap; }
+    #sysSeg button, #viewSeg button, .seg.sm button { border-radius: 0; }
+    #sysSeg button + button, #viewSeg button + button, .seg.sm button + button { border-left: 0; }
+    #sysSeg button:first-child, #viewSeg button:first-child, .seg.sm button:first-child { border-radius: 10px 0 0 10px; }
+    #sysSeg button:last-child, #viewSeg button:last-child, .seg.sm button:last-child { border-radius: 0 10px 10px 0; }
+    .dd { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+    .dd span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    .dd select { border: 0; background: transparent; font: inherit; font-weight: 700; color: #0f172a; padding: 8px 2px; cursor: pointer; outline: none; }
+    .dd:focus-within { border-color: var(--brand-blue, #0065B2); box-shadow: 0 0 0 3px rgba(0, 101, 178, .2); }
+    .ib { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; font-size: 19px; cursor: pointer; box-shadow: none; }
+    .ib:hover { background: #f1f5f9; }
+    .ib[aria-pressed="true"] { border-color: var(--brand-blue, #0065B2); color: var(--brand-blue, #0065B2); background: #eff6ff; }
+    .toolbar { padding: 12px 14px; }
+    .row2 { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 10px; }
+    .lvl { display: flex; align-items: center; gap: 10px; }
+    .lvl[hidden] { display: none; }
+    .lbl { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+    .seg.sm button { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
 
     /* status chips (legend + highlight) */
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
-    .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-weight: 600; font-size: 13.5px; cursor: pointer; box-shadow: none; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+    .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 11px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-weight: 600; font-size: 13px; cursor: pointer; box-shadow: none; }
     .chip:hover { background: #f8fafc; }
-    .chip i { width: 22px; height: 0; border-top: 3px solid var(--c); }
+    .chip i { width: 16px; height: 0; border-top: 3px solid var(--c); }
     .chip.none i { border-top-style: dashed; }
     .chip b { font-variant-numeric: tabular-nums; }
     .chip[aria-pressed="true"] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: #f8fafc; }
@@ -41,14 +68,14 @@
     .chips label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; color: var(--muted); }
 
     /* diagram */
-    .sld-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 18px; align-items: start; }
+    .sld-wrap { position: relative; margin-top: 10px; }
     .diagram { padding: 0; overflow: hidden; }
     .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: #f8fafc; min-height: 50px; }
     .crumbs button { background: none; border: 0; box-shadow: none; color: var(--brand-blue, #0065B2); font-weight: 700; padding: 6px 6px; min-height: 36px; border-radius: 6px; }
     .crumbs button:hover { background: #e0ecf8; }
     .crumbs button[aria-current] { color: #0f172a; }
     .crumbs span { color: #94a3b8; }
-    .sld { position: relative; height: min(72vh, 780px); min-height: 460px; overflow: hidden; touch-action: none; cursor: grab;
+    .sld { position: relative; height: calc(100dvh - var(--chrome, 140px)); min-height: 420px; overflow: hidden; touch-action: none; cursor: grab;
       background-color: #fff; background-image: linear-gradient(#eef2f6 1px, transparent 1px), linear-gradient(90deg, #eef2f6 1px, transparent 1px); background-size: 24px 24px; }
     .sld.drag { cursor: grabbing; }
     /* dragging the diagram must not select (highlight) the text in the boxes */
@@ -62,11 +89,21 @@
     .ctl button { width: 44px; height: 44px; padding: 0; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 19px; font-weight: 700; box-shadow: 0 2px 6px rgba(15, 23, 42, .08); }
     .ctl button:hover { background: #f1f5f9; }
     .hintbar { position: absolute; left: 12px; bottom: 12px; right: 70px; font-size: 12.5px; color: var(--muted); background: rgba(255, 255, 255, .92); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; pointer-events: none; }
-    .diagram:fullscreen { background: #fff; display: flex; flex-direction: column; }
-    .diagram:fullscreen .sld { height: auto; flex: 1; }
+    /* full screen (phones too): the diagram and its details fill the screen */
+    body.fs { overflow: hidden; }
+    body.fs .sld-wrap { position: fixed; inset: 0; z-index: 60; margin: 0; background: #fff; }
+    body.fs .diagram { height: 100%; display: flex; flex-direction: column; border: 0; border-radius: 0; margin: 0; }
+    body.fs .sld { height: auto; flex: 1; min-height: 0; }
 
     /* details */
-    .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+    /* details: only when a panel is tapped – slides in over the right side of the diagram */
+    .side { position: absolute; top: 0; right: 0; width: 380px; max-height: 100%; overflow: auto; z-index: 20; margin: 0; background: #fff; box-sizing: border-box;
+      box-shadow: -12px 0 34px rgba(15, 23, 42, .18); transform: translateX(105%); opacity: 0; pointer-events: none; transition: transform .25s ease, opacity .2s; }
+    .side.open { transform: none; opacity: 1; pointer-events: auto; }
+    html .panel.side:not(.open) { transform: translateX(105%) !important; opacity: 0 !important; }
+    html .panel.side.open { transform: none !important; opacity: 1 !important; }
+    .sideclose { display: block; position: sticky; top: 0; float: right; margin: -6px -4px 6px 8px; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: #f1f5f9; color: #0f172a; box-shadow: none; font-size: 20px; z-index: 2; }
+    @media (min-width: 901px) { .sld-wrap:has(> .side.open) .ctl { right: 394px; } .sld-wrap:has(> .side.open) .hintbar { right: 450px; } }
     .side h2 { margin: 0 0 4px; font-size: 21px; word-break: break-word; }
     .side h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); }
     .sld .cb { cursor: pointer; }
@@ -96,24 +133,34 @@
     .kids { display: flex; flex-wrap: wrap; gap: 6px; }
     .kids button { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; box-shadow: none; padding: 7px 10px; font-weight: 600; font-size: 13px; border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; }
     .kids button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-    .sideclose { display: none; }
     .setup { line-height: 1.6; }
     .setup code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 
-    @media (max-width: 1100px) { .cards.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 1300px) { .card-sub { display: none; } }
     @media (max-width: 900px) {
-      .sld-wrap { grid-template-columns: minmax(0, 1fr); }
       /* details become a bottom sheet over the page */
-      .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 50; max-height: 62vh; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(15, 23, 42, .25); transform: translateY(105%); transition: transform .25s ease; }
+      .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; opacity: 1; z-index: 70; max-height: 58vh; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(15, 23, 42, .25); transform: translateY(105%); transition: transform .25s ease; }
       .side.open { transform: none; }
       /* the page animation (fx.js) also moves every .panel; these win over it so the sheet really closes */
       html .panel.side:not(.open) { transform: translateY(105%) !important; transition: transform .25s ease !important; }
       html .panel.side.open { transform: none !important; opacity: 1 !important; transition: transform .25s ease !important; }
-      .sideclose { display: block; position: sticky; top: 0; margin: -6px 0 8px auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: #f1f5f9; color: #0f172a; box-shadow: none; font-size: 20px; }
+      html .panel.side:not(.open) { opacity: 1 !important; }
+      .sideclose { width: 44px; height: 44px; }
       .side .grab { width: 44px; height: 5px; border-radius: 3px; background: #cbd5e1; margin: -8px auto 6px; }
     }
-    @media (max-width: 640px) { .cards.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sld { height: 66vh; } .search { max-width: none; } }
+    @media (max-width: 640px) {
+      .cards.five { display: flex; overflow-x: auto; scrollbar-width: none; } .cards.five .card { flex: 0 0 auto; } .cards.five .card-value { font-size: 20px; }
+      .search { max-width: none; flex-basis: 100%; } .tools { gap: 8px; } .search input { height: 42px; }
+      .seg button, .tbtn { min-height: 40px; padding: 6px 10px; font-size: 13.5px; }
+      .dd { min-height: 40px; flex: 1 1 90px; } .dd span { display: none; } .dd select { width: 100%; }
+      .ib { width: 40px; height: 40px; font-size: 17px; } #viewSeg { flex: 1 1 auto; } #viewSeg button { flex: 1; }
+      .row2 { margin-top: 8px; gap: 8px; } .chips { margin-left: 0; } .chip span { display: none; } .chip { min-height: 32px; padding: 3px 9px; }
+      .lvl { width: 100%; } .lvl .lbl { display: none; } .seg.sm { flex: 1; } .seg.sm button { flex: 1; padding: 6px 2px; font-size: 12px; }
+      .crumbs { min-height: 42px; padding: 4px 8px; } .crumbs button { min-height: 32px; font-size: 13px; padding: 4px; }
+    }
     @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+      .tbtn[aria-pressed="false"] { opacity: .55; }
+    .zone text { font-family: inherit; }
   </style>
 </head>
 <body>
@@ -121,7 +168,7 @@
   <script src="/nav.js"></script>
 
   <main class="page-shell" id="sldPage">
-    <div class="page-heading">
+    <div class="page-heading slim">
       <div>
         <h1 id="headline">Single Line Diagram</h1>
         <p class="muted" id="reportDate">Loading the diagram...</p>
@@ -131,7 +178,7 @@
 
     <section class="cards five" id="summaryCards"></section>
 
-    <section class="panel">
+    <section class="panel toolbar">
       <div class="tools">
         <div class="search">
           <input type="search" id="q" placeholder="Find a panel, e.g. SB.M.02" aria-label="Find a panel" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sugg">
@@ -141,17 +188,24 @@
           <button type="button" data-sys="power" aria-pressed="true">⚡ Power</button>
           <button type="button" data-sys="ground" aria-pressed="false">⏚ Grounding</button>
         </div>
-        <div class="seg" id="areaSeg" role="group" aria-label="Area">
-          <button type="button" data-a="ALL" aria-pressed="true">All areas</button>
-          <button type="button" data-a="RML" aria-pressed="false">RML</button>
-          <button type="button" data-a="CBD" aria-pressed="false">CBD</button>
-          <button type="button" data-a="FIN" aria-pressed="false">FIN</button>
+        <label class="dd" title="Show one area only">
+          <span>Area</span>
+          <select id="areaSel" aria-label="Area"><option value="ALL">All areas</option></select>
+        </label>
+        <div class="seg" id="viewSeg" role="group" aria-label="Layout">
+          <button type="button" data-v="wide" aria-pressed="false" title="Panels and loads side by side">Wide</button>
+          <button type="button" data-v="compact" aria-pressed="true" title="Long rows stacked in columns, each level on one row">Compact</button>
         </div>
-        <button type="button" class="tbtn" id="resetBtn" title="Back to the start: Substation down to the transformers">Reset view</button>
-        <button type="button" class="tbtn" id="expandBtn">Open everything</button>
-        <button type="button" class="tbtn" id="layoutBtn" aria-pressed="true" title="Compact stacks long rows of panels and loads in columns; Wide puts them side by side">Compact</button>
+        <button type="button" class="ib" id="areaBtn" aria-pressed="true" aria-label="Area frames" title="Area frames: outline the panels of each area">▢</button>
+        <button type="button" class="ib" id="resetBtn" aria-label="Reset view" title="Back to the start">⟲</button>
       </div>
-      <div class="chips" id="chips" aria-label="Status – tap one to highlight those panels"></div>
+      <div class="row2">
+        <div class="lvl" id="lvlWrap">
+          <span class="lbl">Show</span>
+          <div class="seg sm" id="lvlSeg" role="group" aria-label="How much of the grid to show"></div>
+        </div>
+        <div class="chips" id="chips" aria-label="Status – tap one to highlight those panels"></div>
+      </div>
     </section>
 
     <div class="sld-wrap">
@@ -171,7 +225,7 @@
       <aside class="panel side" id="side" aria-live="polite">
         <div class="grab"></div>
         <button type="button" class="sideclose" id="sideClose" aria-label="Close details">×</button>
-        <div id="sideBody"><p class="muted">Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.</p></div>
+        <div id="sideBody"></div>
       </aside>
     </div>
 
@@ -197,7 +251,23 @@
     const BW = 184, BH = 82, CW = 202, RH = 184;     // box size, column step, level step
     const SS = 86, SH = 36, BBH = BH + SH + 10;      // switchgear: cubicle step, cubicle height, board height
     const LW = 144, LBW = 132, LBH = 54;             // loads (motors, cranes, devices): column step, box size
-    let compact = true;                              // compact: long rows of leaf panels / loads are stacked in columns
+    let compact = true;
+    // "Show" level: 1 MV · 2 + LV boards · 3 + panels · 4 + loads (grounding: 1 main buses · 2 all buses · 3 + equipment)
+    let level = 3;
+    const LEVELS = () => (GND()
+      ? [[1, "Main buses", "Primary ground and the buses tied to it"], [2, "All buses", "Every EGC / AGC bus and metal-frame group"], [3, "+ Equipment", "Every grounded item as well"]]
+      : [[1, "MV", "Substation, MVSGs, transformers and genset"], [2, "+ LV boards", "Power centers and LV switchgear"], [3, "+ Panels", "Every downstream panel: SB, MDP, MPP, DB"], [4, "+ Loads", "Motors, devices and cubicle loads as well"]]);
+    const maxLevel = () => LEVELS().length;
+    let showAreas = true;                            // faint outline around the panels of each area
+    // label, colour and order of each area (ZONE in Cable Update / Grounding & Automation)
+    const AREA_LOOK = {
+      "Substation": ["SUBSTATION", "#94a3b8"], ECR1: ["ECR1", "#22c55e"], ECR2: ["ECR2", "#ec4899"], ECR3: ["ECR3", "#f97316"],
+      "ECR RollShop": ["ECR ROLLSHOP", "#14b8a6"], RML: ["ZONE 1 · RML", "#0ea5e9"], FIN: ["ZONE 2 · FIN", "#f59e0b"], CBD: ["ZONE 3 · CBD", "#a855f7"],
+      RM: ["RM", "#84cc16"], RS: ["RS", "#f43f5e"]
+    };
+    const AREA_ORDER = Object.keys(AREA_LOOK);
+    const areaRank = a => { const i = AREA_ORDER.indexOf(a); return i < 0 ? (a ? 50 : 99) : i; };
+    const lookOf = a => AREA_LOOK[a] || [String(a).toUpperCase(), "#64748b"];                              // compact: long rows of leaf panels / loads are stacked in columns
     const SP = 26, SROWS = 6, LROWS = 8, SGAP = 16, LGAP = 10;   // stack: spine room, rows per column, gaps
     const hasLoads = n => !!(n.lc && n.lc.length);
     const GW = 156, GH = 66, GG = 60;                // standby source (genset) box beside a panel: width, height, gap
@@ -264,14 +334,38 @@
     const stateOf = n => (n.agg ? aggState(n) : n.virtual ? "src"
       : !n.p ? ((n.kids || []).some(k => k.in.length && edgeState(k.in) === "en") ? "en" : "src")
       : (n.p === "__UNLINKED" || n.p === "__UNTIED") && !n.in.length ? "nofeed" : edgeState(n.in));
+    // which "Show" level a box belongs to
+    function tier(n) {
+      if (!n.p || n.virtual) return 0;
+      if (GND()) { const p = N.get(n.p); return !n.agg && p && !p.p && !p.virtual ? 1 : 2; }
+      const t = String(n.label || n.id);
+      if (/MVSG/i.test(t) || /-TR\d/i.test(t)) return 1;
+      if (/LVSG/i.test(t) || /\+PC\./i.test(t) || n.cub) return 2;
+      return 3;
+    }
+    // open exactly what the chosen level shows (a branch opens when it has a child of that level)
+    function levelOpen(n) { return n.kids.some(k => tier(k) <= Math.min(level, 3)); }
+    function applyLevel() { const all = level >= maxLevel(); for (const n of N.values()) { n.open = levelOpen(n); n.lopen = all; } }
+    function levelButtons() {
+      if (level > maxLevel()) level = maxLevel();
+      $("lvlSeg").innerHTML = LEVELS().map(([v, t, tip]) => `<button type="button" data-l="${v}" aria-pressed="${v === level}" title="${esc(tip)}">${t}</button>`).join("");
+      $("lvlWrap").hidden = !compact;
+    }
     const pathTo = n => { const out = []; let x = n; while (x) { out.unshift(x); x = x.p ? N.get(x.p) : null; } return out; };
 
     function build(data) {
-      const open = new Map([...N.values()].map(n => [n.id, n.open]));
+      // (children are sorted by area after building, so panels of one area sit next to each other)
+      const open = new Map([...N.values()].map(n => [n.id, [n.open, n.lopen]]));
       N = new Map(data.nodes.map(n => [n.id, Object.assign({}, n, { kids: [] })]));
       for (const n of N.values()) if (n.p && N.has(n.p)) N.get(n.p).kids.push(n);
       for (const n of N.values()) n.kids.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-      for (const n of N.values()) { n.d = pathTo(n).length - 1; n.open = open.has(n.id) ? open.get(n.id) : n.d < 4; }
+      // panels of one area next to each other (ECR1, ECR2, …, RML, FIN, CBD, RM, RS), name order inside an area
+      for (const n of N.values()) n.kids.sort((a, b) => areaRank(areaKey(a)) - areaRank(areaKey(b)) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+      for (const n of N.values()) {
+        n.d = pathTo(n).length - 1;
+        if (open.has(n.id)) [n.open, n.lopen] = open.get(n.id); else { n.open = levelOpen(n); n.lopen = level >= maxLevel(); }
+      }
+      areaOptions();
       roots = [...N.values()].filter(n => !n.p).sort((a, b) => (a.virtual ? 1 : 0) - (b.virtual ? 1 : 0));
     }
 
@@ -326,14 +420,34 @@
       count.nofeed = [...N.values()].filter(n => stateOf(n) === "nofeed").length;
       if (count.nofeed) order.push("nofeed");
       $("chips").innerHTML = order.map(k =>
-        `<button type="button" class="chip ${k}" data-k="${k}" aria-pressed="${hl === k}" style="--c:${ST[k].c}"><i></i>${ST[k].t} <b>${count[k]}</b></button>`).join("") +
-        `<span class="muted">${wd("panels", "buses & groups")} · tap to highlight</span>` +
+        `<button type="button" class="chip ${k}" data-k="${k}" aria-pressed="${hl === k}" style="--c:${ST[k].c}" title="${esc(ST[k].long)} · tap to highlight these ${wd("panels", "buses & groups")}"><i></i><span>${ST[k].t}</span> <b>${count[k]}</b></button>`).join("") +
         (D && !D.energizedColumn && !GND() ? `<label><input type="checkbox" id="demo"${demo ? " checked" : ""}> Preview energized look</label>` : "");
       const dm = $("demo"); if (dm) dm.onchange = e => { demo = e.target.checked; chips(); draw(); if (sel) showSide(N.get(sel), false); };
     }
 
     // area filter keeps the path down to that area's panels
     function inArea(n) { return area === "ALL" || n.virtual || !n.p || n.a === area || n.kids.some(inArea); }
+
+    // compact: line up every level of the tree on one row. A level starts below the tallest stack / board of the level
+    // above it (instead of a fixed step), so all boxes of the same level share the same top edge across the diagram.
+    function alignLevels() {
+      const band = x => (x.chainPrev ? chainRoot(x) : x).d;
+      const items = [];                                  // [band, top, bottom, move(dy)]
+      for (const n of boxes) {
+        items.push([band(n), n.y, n.y + boxH(n) + (n.kids.length && !n.stacked && !isBoard(n) ? 24 : 0), dy => { n.y += dy; }]);
+        for (const l of n.vl) items.push([n.d + 1, l.y, l.y + LBH, dy => { l.y += dy; }]);
+        for (const sl of n.slots || []) if (sl.load) items.push([n.d + 1, sl.y, sl.y + LBH, dy => { sl.y += dy; }]);
+      }
+      if (!items.length) return;
+      const maxBand = Math.max(...items.map(i => i[0]));
+      const ext = new Array(maxBand + 1).fill(BH);       // how far each level reaches below its own top
+      for (const [b, top, bot] of items) ext[b] = Math.max(ext[b], bot - b * RH);
+      const top = [0];
+      for (let b = 1; b <= maxBand; b++) top[b] = top[b - 1] + Math.max(RH, ext[b - 1] + (RH - BH));
+      for (const [b, , , move] of items) move(top[b] - b * RH);
+      // spines of stacked columns end at their last box
+      for (const n of boxes) for (const c of (n.stack || []).concat(n.lstack || [])) c.last += top[n.d + 1] - (n.d + 1) * RH;
+    }
 
     // n.cx = where the line from above lands (box centre, or a switchgear's incomer cubicle)
     // n.bx0 / n.bx1 = left / right edge of the box; switchgear boxes are as wide as their row of cubicles
@@ -356,6 +470,9 @@
             const kid = c.dir === "out" && k && k.p === n.id && !used.has(k.id) ? k : null;
             if (kid) used.add(kid.id);
             if (kid && ks.includes(kid)) { place(kid); n.vk.push(kid); n.slots.push({ c, k: kid, cx: kid.cx }); }
+            else if (c.dir === "out" && !kid && n.open) {                // a load on this cubicle: drawn as a box under it
+              n.slots.push({ c, k: k || null, cx: cur + LW / 2, load: true, y: (n.d + 1) * RH }); cur += LW;
+            }
             else { n.slots.push({ c, k: kid || (c.dir === "out" ? k : null), cx: cur + SS / 2 }); cur += SS; }
           }
           for (const k of ks) if (!used.has(k.id)) { place(k); n.vk.push(k); }   // fed some other way
@@ -434,7 +551,9 @@
         n.y = n.d * RH; boxes.push(n);
       }
       roots.filter(inArea).forEach((r, i) => { if (i) cur += CW; place(r); });
-      const bottom = Math.max(0, ...boxes.map(b => b.y + boxH(b)), ...boxes.flatMap(b => b.vl.map(l => l.y + LBH)));
+      if (compact) alignLevels();
+      const bottom = Math.max(0, ...boxes.map(b => b.y + boxH(b)), ...boxes.flatMap(b => b.vl.map(l => l.y + LBH)),
+        ...boxes.flatMap(b => (b.slots || []).filter(sl => sl.load).map(sl => sl.y + LBH)));
       return { w: cur, h: bottom + RH - BH };
     }
 
@@ -535,6 +654,62 @@
       </g>`;
     }
     let selLoad = null;
+    // the equipment on a cubicle that feeds no panel (ECR1-PFC, ECR1-SVC, WTP-TRAFO…): same look as a load, opens the cubicle
+    // area of a panel: its own ZONE, else the one shared by the panels it feeds, else its feeder's
+    function areaKey(n, depth) {
+      if (!n || n.virtual) return "";
+      if (n._area !== undefined) return n._area;
+      let a = n.z || (AREA_LOOK[n.a] ? n.a : "");
+      if (!a && (depth || 0) < 30) {
+        const ks = [...new Set(n.kids.map(k => areaKey(k, (depth || 0) + 1)).filter(Boolean))];
+        if (ks.length === 1) a = ks[0];
+        else if (n.p) a = areaKey(N.get(n.p), (depth || 0) + 1);
+      }
+      return (n._area = a);
+    }
+    // area frames: in every row of the diagram, neighbouring boxes of the same area share one dashed frame
+    function areaFrames() {
+      const items = [];
+      const band = x => (x.chainPrev ? chainRoot(x) : x).d;
+      for (const n of boxes) {
+        const a = areaKey(n); if (!a) continue;
+        items.push({ a, b: band(n), x0: n.bx0 - (n.gens ? GG + GW : 0), x1: n.bx1, y0: n.y, y1: n.y + boxH(n) });
+        for (const l of n.vl) items.push({ a, b: n.d + 1, x0: l.cx - LBW / 2, x1: l.cx + LBW / 2, y0: l.y, y1: l.y + LBH });
+        for (const sl of n.slots || []) if (sl.load) items.push({ a, b: n.d + 1, x0: sl.cx - LBW / 2, x1: sl.cx + LBW / 2, y0: sl.y, y1: sl.y + LBH });
+      }
+      const rows = new Map();
+      for (const it of items) { if (!rows.has(it.b)) rows.set(it.b, []); rows.get(it.b).push(it); }
+      const out = [];
+      for (const list of rows.values()) {
+        list.sort((p, q) => p.x0 - q.x0);
+        let run = null;
+        for (const it of list) {
+          if (run && run.a === it.a && it.x0 - run.x1 < CW * 1.6) {
+            run.x1 = Math.max(run.x1, it.x1); run.y0 = Math.min(run.y0, it.y0); run.y1 = Math.max(run.y1, it.y1);
+          } else { if (run) out.push(run); run = Object.assign({}, it); }
+        }
+        if (run) out.push(run);
+      }
+      const P = 7;
+      return out.map(g => {
+        const [label, c] = lookOf(g.a);
+        return `<g class="zone" pointer-events="none"><rect x="${g.x0 - P}" y="${g.y0 - 24}" width="${g.x1 - g.x0 + 2 * P}" height="${g.y1 - g.y0 + 32}" rx="12"
+            fill="${c}" fill-opacity=".05" stroke="${c}" stroke-opacity=".6" stroke-width="1.3" stroke-dasharray="7 6"/>
+          <text x="${g.x0 - P + 9}" y="${g.y0 - 9}" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="${c}">${esc(label)}</text></g>`;
+      }).join("");
+    }
+    function cubLoadBox(n, sl, fade) {
+      const st = edgeState([sl.c.c]), col = ST[st].c, on = selCub === sl.c, name = String(sl.c.other);
+      const x = sl.cx - LBW / 2, i = n.cub.indexOf(sl.c);
+      return `<g class="cb" data-id="${esc(n.id)}" data-i="${i}" transform="translate(${x},${sl.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
+        <title>${esc("Cubicle " + sl.c.no + " → " + name + " · " + sl.c.c.t + " · " + LT[st])}</title>
+        <rect width="${LBW}" height="${LBH}" rx="6" fill="${on ? "#eff6ff" : "#fff"}" stroke="${on ? "#0065B2" : col}" stroke-width="${on ? 2.5 : 1.4}"${!on && st === "none" ? ' stroke-dasharray="4 3"' : ""}/>
+        <rect width="${LBW}" height="4" rx="2" fill="${col}"/>
+        <text x="7" y="22" font-size="11" font-weight="700" fill="#0f172a">${esc(fitText(name, 11, true, LBW - 14))}</text>
+        <circle cx="11" cy="${LBH - 9}" r="4" fill="${col}"/>
+        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(sl.c.c.t + " · " + LT[st], 9.5, false, LBW - 26))}</text>
+      </g>`;
+    }
     // standby source (genset): box on the left of the panel it feeds, joined by its cable
     function genBox(n, g, j) {
       const st = edgeState(g.c), col = ST[st].c, on = selGen === g;
@@ -576,6 +751,13 @@
       size = layout();
       const L = [], B = [];
       const onPath = new Set(sel && N.has(sel) ? pathTo(N.get(sel)).map(n => n.id) : []);
+      if (showAreas) L.push(areaFrames());
+      for (const n of boxes) if (isBoard(n)) for (const sl of n.slots) if (sl.load) {   // cubicle → load box
+        const st = edgeState([sl.c.c]), fade = hl && st !== hl;
+        const dash = st === "none" ? ' stroke-dasharray="7 6"' : st === "part" ? ' stroke-dasharray="12 5"' : "";
+        L.push(`<line x1="${sl.cx}" y1="${n.y + BBH - 4}" x2="${sl.cx}" y2="${sl.y}" stroke="${ST[st].c}" stroke-width="${st === "en" ? 6 : st === "term" ? 3.5 : 2.6}"${dash}${fade ? ' opacity=".25"' : ""}/>`);
+        B.push(cubLoadBox(n, sl, fade));
+      }
       for (const n of boxes) {
         if (!n.vk.length && !n.vl.length) continue;
         if (isBoard(n)) {                                       // one straight drop from each cubicle
@@ -659,22 +841,25 @@
       svg.classList.toggle("far", view.k < 0.3);
     }
 
+    // width of the diagram not covered by the details panel (wide screens: it sits over the right side)
+    const wideSide = () => side.classList.contains("open") && !matchMedia("(max-width: 900px)").matches;
+    const visW = () => fig.clientWidth - (wideSide() ? side.offsetWidth : 0);
     function fitAll() {
-      const W = fig.clientWidth, H = fig.clientHeight;
+      const W = visW(), H = fig.clientHeight;
       view.k = Math.max(MINZ, Math.min(1, Math.min((W - 80) / size.w, (H - 40) / size.h)));
       view.x = size.w * view.k <= W - 80 ? (W - 60 - size.w * view.k) / 2 : 20; view.y = 20; apply();
     }
     function centerOn(n, k) {
       if (!n) return;                                  // nothing drawn yet (e.g. data not loaded)
-      const W = fig.clientWidth, H = fig.clientHeight;
+      const W = visW(), H = fig.clientHeight;
       if (k) view.k = k;
       view.x = W / 2 - mid(n) * view.k;
       view.y = Math.min(24, H * 0.3 - (n.y + boxH(n) / 2) * view.k); apply();
     }
     function resetView() {
       sel = null; hl = null; selCub = null; selLoad = null;
-      for (const n of N.values()) { n.open = n.d < 4; n.lopen = false; }
-      draw(); chips(); centerOn(N.get(ROOT()) || roots[0], 1); closeSide();
+      applyLevel();
+      draw(); chips(); if (level >= 3) fitAll(); else centerOn(N.get(ROOT()) || roots[0], 1); closeSide();
       if (!N.size) { if (D && D.setup) showSetup(); return; }
       sideBody.innerHTML = `<p class="muted">${wd("Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.", "Tap a bus to see its tap / tie cable and the equipment grounded to it. Metal-frame bonds are grouped by MPP / location.")}</p>`;
     }
@@ -891,19 +1076,52 @@
     $("zin").onclick = () => zoomAt(1.25, fig.clientWidth / 2, fig.clientHeight / 2);
     $("zout").onclick = () => zoomAt(0.8, fig.clientWidth / 2, fig.clientHeight / 2);
     $("fitBtn").onclick = fitAll;
-    $("fsBtn").onclick = () => {
-      const el = $("diagram");
-      try { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen(); } catch (x) {}
-    };
-    document.addEventListener("fullscreenchange", () => setTimeout(fitAll, 120));
-    $("resetBtn").onclick = resetView;
-    $("expandBtn").onclick = () => { for (const n of N.values()) n.open = true; draw(); fitAll(); };
-    function setArea(a) {
-      area = a;
-      for (const x of document.querySelectorAll("#areaSeg button")) x.setAttribute("aria-pressed", String(x.dataset.a === a));
+    // full screen: the diagram (and its details panel) fills the screen – on phones too
+    function setFs(on) {
+      document.body.classList.toggle("fs", on);
+      $("fsBtn").textContent = on ? "✕" : "⛶";
+      $("fsBtn").title = on ? "Exit full screen" : "Full screen";
+      $("fsBtn").setAttribute("aria-label", $("fsBtn").title);
+      setTimeout(() => { const n = sel && N.get(sel); if (n) centerOn(n); else fitAll(); }, 150);
     }
-    for (const b of document.querySelectorAll("#areaSeg button")) b.addEventListener("click", () => {
-      setArea(b.dataset.a);
+    $("fsBtn").onclick = () => {
+      const on = !document.body.classList.contains("fs");
+      try {
+        if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } catch (x) {}
+      setFs(on);
+    };
+    document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("fs")) setFs(false); });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || e.target.closest("input")) return;
+      if (side.classList.contains("open")) closeSide(); else if (document.body.classList.contains("fs")) setFs(false);
+    });
+    // the diagram takes the screen height left under the toolbar; the page opens scrolled to it
+    function sizeChrome() {
+      const tb = document.querySelector(".toolbar"), cr = $("crumbs");
+      document.documentElement.style.setProperty("--chrome", (tb.offsetHeight + cr.offsetHeight + 24) + "px");
+    }
+    addEventListener("resize", sizeChrome); sizeChrome();
+    $("resetBtn").onclick = resetView;
+    $("lvlSeg").addEventListener("click", e => {
+      const b = e.target.closest("button[data-l]"); if (!b) return;
+      level = +b.dataset.l; levelButtons(); applyLevel();
+      if (sel && N.has(sel)) for (const x of pathTo(N.get(sel))) if (x !== N.get(sel)) x.open = true;
+      draw(); fitAll();
+    });
+    // area list: from the data (RML, FIN, CBD, ECR1 …), in the same order as the area frames
+    function areaOptions() {
+      const have = [...new Set([...N.values()].filter(n => !n.virtual && n.p && n.a && n.a !== "MV/ECR").map(n => n.a))]
+        .sort((a, b) => areaRank(a) - areaRank(b) || a.localeCompare(b));
+      if (area !== "ALL" && !have.includes(area)) area = "ALL";
+      const sl = $("areaSel");
+      sl.innerHTML = `<option value="ALL">All areas</option>` + have.map(a => `<option value="${esc(a)}">${esc(lookOf(a)[0])}</option>`).join("");
+      sl.value = area;
+    }
+    function setArea(a) { area = a; $("areaSel").value = a; }
+    $("areaSel").addEventListener("change", e => {
+      setArea(e.target.value);
       if (area !== "ALL") for (const n of N.values()) if (n.a === area) for (const x of pathTo(n)) if (x !== n) x.open = true;
       draw(); if (area === "ALL") centerOn(N.get(ROOT()) || roots[0], 1); else fitAll();
     });
@@ -937,7 +1155,11 @@
         D = data;
         if (data.setup || !data.nodes || !data.nodes.length) { showSetup(); status.textContent = "Waiting for the SLD Data tab"; return; }
         build(data); cards(data); draw();
-        if (firstLoad) { centerOn(N.get(ROOT()) || roots[0], 1); firstLoad = false; }
+        if (firstLoad) {
+          sizeChrome();
+          if (!sel) document.querySelector(".toolbar").scrollIntoView({ block: "start" });
+          centerOn(N.get(ROOT()) || roots[0], 1); firstLoad = false;
+        }
         if (sel && N.has(sel)) showSide(N.get(sel), false);
         status.textContent = "Connected | Last checked: " + new Date().toLocaleTimeString();
       } catch (error) {
@@ -948,20 +1170,27 @@
     $("q").dataset.ph = $("q").placeholder;
     for (const b of document.querySelectorAll("#sysSeg button")) b.addEventListener("click", () => {
       if (b.dataset.sys === SYS) return;
-      SYS = b.dataset.sys; applyLabels();
+      SYS = b.dataset.sys; applyLabels(); levelButtons();
       for (const x of document.querySelectorAll("#sysSeg button")) x.setAttribute("aria-pressed", String(x.dataset.sys === SYS));
       N = new Map(); roots = []; sel = null; hl = null; selCub = null; selLoad = null; selGen = null; demo = false; firstLoad = true;
       closeSide(); crumbs(); svg.innerHTML = "";
       sideBody.innerHTML = `<p class="muted">${wd("Tap any panel in the diagram to see its incoming cables, what it feeds and how far its loads are.", "Tap a bus to see its tap / tie cable and the equipment grounded to it. Metal-frame bonds are grouped by MPP / location.")}</p>`;
       refreshData(true);
     });
-    $("layoutBtn").addEventListener("click", () => {
-      compact = !compact;
-      $("layoutBtn").textContent = compact ? "Compact" : "Wide";
-      $("layoutBtn").setAttribute("aria-pressed", String(compact));
+    $("areaBtn").addEventListener("click", () => {
+      showAreas = !showAreas;
+      $("areaBtn").setAttribute("aria-pressed", String(showAreas));
       draw();
+    });
+    for (const b of document.querySelectorAll("#viewSeg button")) b.addEventListener("click", () => {
+      const c = b.dataset.v === "compact"; if (c === compact) return;
+      compact = c;
+      for (const x of document.querySelectorAll("#viewSeg button")) x.setAttribute("aria-pressed", String((x.dataset.v === "compact") === compact));
+      levelButtons(); draw();
       const n = sel && N.get(sel); if (n) centerOn(n);
     });
+    levelButtons();
+
     refreshData();
   })();
   </script>
