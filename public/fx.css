@@ -3,11 +3,6 @@
    Delete fx.css and fx.js, and the 3 lines at the end of nav.js, to remove all of it.
    ============================================================ */
 
-/* ---- Page fade-in ---- */
-html.fx body.fx-fade { animation: fx-page 0.2s ease both; }
-/* opacity only: a transform on the body would move the fixed helper and controls */
-@keyframes fx-page { from { opacity: 0; } to { opacity: 1; } }
-
 /* ---- Hero: words slide in, kicker and subtitle rise, floating icons ---- */
 .fx-word { display: inline-block; opacity: 0; transform: translateY(0.6em); animation: fx-word 1.1s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--i, 0) * 200ms + 300ms); }
 @keyframes fx-word { to { opacity: 1; transform: none; } }
@@ -155,7 +150,7 @@ html.fx-present .page-heading button, html.fx-present .page-heading .btn { displ
 
 /* ---- Calm mode: no motion for people who turned animations off ---- */
 @media (prefers-reduced-motion: reduce) {
-  html.fx body.fx-fade, .fx-word, html.fx .hero-kicker, html.fx .hero-sub, html.fx .xmas-chip, .fx-mascot-btn, .fx-eye, .fx-arm, .fx-bubble, .hero-shine,
+  .fx-word, html.fx .hero-kicker, html.fx .hero-sub, html.fx .xmas-chip, .fx-mascot-btn, .fx-eye, .fx-arm, .fx-bubble, .hero-shine,
   html.fx-present main > .fx-cur { animation: none !important; }
   .fx-word { opacity: 1; transform: none; }
   html.fx .fx-reveal { opacity: 1; transform: none; transition: none; }

@@ -4,7 +4,6 @@
   "use strict";
 
   var FX = {
-    pageFade: true,    // soft fade when a page opens or you click a link
     heroWords: true,   // the Home greeting slides in word by word
     floaters: true,    // slow floating icons behind the Home greeting
     heroShine: true,   // a slow light sweep across the Home banner
@@ -21,13 +20,6 @@
   root.classList.add("fx");
   var $ = function (id) { return document.getElementById(id); };
   var path = location.pathname.replace(/\.html$/, "").replace(/(.)\/$/, "$1");
-
-  // ---------------------------------------------------------------- page fade
-  function initPageFade() {
-    if (reduce) return;
-    // A very short fade-in only. Links work normally (no delay before the next page opens).
-    document.body.classList.add("fx-fade");
-  }
 
   // --------------------------------------------------------------- hero words
   function splitHero() {
@@ -169,7 +161,7 @@
       window.addEventListener("scroll", queueSweep, { passive: true });
       window.addEventListener("resize", queueSweep);
       window.addEventListener("load", queueSweep);
-      var sweeper = setInterval(function () { if (!document.querySelector(".fx-reveal:not(.fx-in)")) return; sweep(); }, 1500);
+      setInterval(function () { if (!document.querySelector(".fx-reveal:not(.fx-in)")) return; sweep(); }, 1500);
     }
     var main = document.querySelector("main");
     if (main && window.MutationObserver) {
@@ -377,7 +369,6 @@
   }
   function start() {
     lightCharts();
-    if (FX.pageFade) initPageFade();
     if (FX.heroWords) initHeroWords();
     if (FX.floaters) initFloaters();
     if (FX.heroShine) initShine();

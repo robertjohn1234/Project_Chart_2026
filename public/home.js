@@ -335,10 +335,16 @@
     return a;
   }
 
-  async function getJson(url) {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error(url);
-    return res.json();
+  // Each address is downloaded once per page load, even though several cards use the same data
+  const jsonCache = {};
+  function getJson(url) {
+    if (!jsonCache[url]) {
+      jsonCache[url] = fetch(url, { cache: "no-store" }).then(res => {
+        if (!res.ok) throw new Error(url);
+        return res.json();
+      });
+    }
+    return jsonCache[url];
   }
 
   async function initGlance() {
