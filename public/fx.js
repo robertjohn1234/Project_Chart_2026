@@ -25,19 +25,8 @@
   // ---------------------------------------------------------------- page fade
   function initPageFade() {
     if (reduce) return;
+    // A very short fade-in only. Links work normally (no delay before the next page opens).
     document.body.classList.add("fx-fade");
-    document.addEventListener("click", function (e) {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      var a = e.target.closest && e.target.closest("a[href]");
-      if (!a || a.target || a.hasAttribute("download")) return;
-      var url;
-      try { url = new URL(a.href, location.href); } catch (err) { return; }
-      if (url.origin !== location.origin || url.pathname === location.pathname || root.classList.contains("fx-present")) return;
-      e.preventDefault();
-      document.body.classList.add("fx-leave");
-      setTimeout(function () { location.href = a.href; }, 180);
-    });
-    window.addEventListener("pageshow", function () { document.body.classList.remove("fx-leave"); });
   }
 
   // --------------------------------------------------------------- hero words
@@ -114,7 +103,7 @@
     el.dataset.fxCount = "1";
     var target = parseFloat(m[2]);
     var decimals = (m[2].split(".")[1] || "").length;
-    var start = null, duration = 1000;
+    var start = null, duration = 700;
     function frame(t) {
       if (start === null) start = t;
       var p = Math.min(1, (t - start) / duration);
@@ -125,7 +114,7 @@
     requestAnimationFrame(frame);
   }
   function countInside(el) {
-    if (!FX.countUp) return;
+    if (!FX.countUp || !$("heroTitle")) return; // numbers only count up on the Home page; dashboards show them straight away
     if (el.matches(".glance-value, .card-value")) countUp(el);
     var list = el.querySelectorAll(".glance-value, .card-value");
     for (var i = 0; i < list.length; i++) countUp(list[i]);
@@ -141,9 +130,10 @@
       if (el.dataset.fx) continue;
       el.dataset.fx = "1";
       var index = Array.prototype.indexOf.call(el.parentNode.children, el);
-      el.style.setProperty("--d", Math.min(index, 6) * 70 + "ms");
-      if (FX.reveal && io) { el.classList.add("fx-reveal"); io.observe(el); }
-      else countInside(el);
+      el.style.setProperty("--d", Math.min(index, 3) * 40 + "ms");
+      var onScreen = el.getBoundingClientRect().top < window.innerHeight - 20;
+      if (FX.reveal && io && !onScreen) { el.classList.add("fx-reveal"); io.observe(el); }
+      else countInside(el);   // already visible: show it straight away, no hide-and-fade
     }
   }
   function initReveal() {
@@ -179,7 +169,7 @@
       window.addEventListener("scroll", queueSweep, { passive: true });
       window.addEventListener("resize", queueSweep);
       window.addEventListener("load", queueSweep);
-      setInterval(sweep, 1500);
+      var sweeper = setInterval(function () { if (!document.querySelector(".fx-reveal:not(.fx-in)")) return; sweep(); }, 1500);
     }
     var main = document.querySelector("main");
     if (main && window.MutationObserver) {
@@ -381,7 +371,12 @@
   }
 
   // -------------------------------------------------------------------- start
+  function lightCharts() {
+    // Chart.js animates for 1 second by default. A short one feels smoother when you switch tabs.
+    if (window.Chart && Chart.defaults) { try { Chart.defaults.animation = { duration: 250 }; } catch (e) {} }
+  }
   function start() {
+    lightCharts();
     if (FX.pageFade) initPageFade();
     if (FX.heroWords) initHeroWords();
     if (FX.floaters) initFloaters();
