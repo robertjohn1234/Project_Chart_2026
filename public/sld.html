@@ -580,11 +580,12 @@
         const i = n.cub.indexOf(sl.c), x = sl.cx - n.bx0, st = edgeState([sl.c.c]), col = ST[st].c, isIn = sl.c.dir === "in";
         const on = selCub === sl.c, y = yb + 8, fill = on ? "#dbeafe" : sl.c.dup ? "#fef2f2" : isIn ? "#f1f5f9" : "#fff";
         out.push(`<g class="cb" data-id="${esc(n.id)}" data-i="${i}">
-          <title>${esc((isIn ? "Incomer " : "Cubicle ") + sl.c.no + (isIn ? " ← " : " → ") + sl.c.other + " · " + sl.c.c.t + " · " + ST[st].long + (sl.c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
+          <title>${esc((isIn ? "Incomer " : "Cubicle ") + sl.c.no + (isIn ? " ← " : " → ") + sl.c.other + " · " + sl.c.c.t + " · " + ST[st].long + (st === "laid" ? endNote(sl.c.c) : "") + (sl.c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
           <line x1="${x}" y1="${yb}" x2="${x}" y2="${y}" stroke="${bus}" stroke-width="2.5"/>
           <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="${SH}" rx="5" fill="${fill}" stroke="${on ? "#0065B2" : sl.c.dup ? "#dc2626" : col}" stroke-width="${on ? 3 : sl.c.dup ? 2 : 1.6}"${!on && (sl.c.dup || st === "none") ? ' stroke-dasharray="4 3"' : ""}/>
           <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="4" rx="2" fill="${col}"/>
           <text x="${x}" y="${y + 17}" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">${sl.c.dup ? "⚠ " : ""}${isIn ? "IN " : ""}${esc(sl.c.no)}</text>
+          ${st === "laid" && (isIn ? sl.c.c.tt : sl.c.c.tf) ? `<circle cx="${x + sw / 2 - 7}" cy="${y + 11}" r="5.5" fill="${ST.term.c}"/><text x="${x + sw / 2 - 7}" y="${y + 14}" font-size="8" font-weight="700" text-anchor="middle" fill="#fff">✓</text>` : ""}
           <text x="${x}" y="${y + 30}" font-size="9.5" text-anchor="middle" fill="#64748b">${esc(fitText((isIn ? "← " : "") + sl.c.other, 9.5, false, sw - 8))}</text>
         </g>`);
       });
@@ -596,7 +597,7 @@
       return ins.map((c, j) => {
         const x = n.cx + (j - (ins.length - 1) / 2) * SS, y = n.y - SH - 6, st = edgeState([c.c]), on = selCub === c;
         return `<g class="cb" data-id="${esc(n.id)}" data-i="${n.cub.indexOf(c)}">
-          <title>${esc("Incomer " + c.no + " ← " + c.other + " · " + c.c.t + " · " + ST[st].long + (c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
+          <title>${esc("Incomer " + c.no + " ← " + c.other + " · " + c.c.t + " · " + ST[st].long + (st === "laid" ? endNote(c.c) : "") + (c.dup ? " · ⚠ cubicle number used twice" : ""))}</title>
           ${j ? `<line x1="${x}" y1="${y + SH}" x2="${x}" y2="${n.y}" stroke="#1e293b" stroke-width="2"/>` : ""}
           <rect x="${x - sw / 2}" y="${y}" width="${sw}" height="${SH}" rx="5" fill="${on ? "#dbeafe" : c.dup ? "#fef2f2" : "#f1f5f9"}" stroke="${on ? "#0065B2" : c.dup ? "#dc2626" : ST[st].c}" stroke-width="${on ? 3 : c.dup ? 2 : 1.6}"${!on && (c.dup || st === "none") ? ' stroke-dasharray="4 3"' : ""}/>
           <text x="${x}" y="${y + 15}" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">${c.dup ? "⚠ " : ""}IN ${esc(c.no)}</text>
@@ -623,6 +624,9 @@
 
     // a load: small box with the equipment name and its cable
     const LT = { none: "Not laid", part: "Partly laid", laid: "Laid", term: "Terminated", en: "Energized" };
+    // a laid cable with one end terminated says which end is done (e.g. "Laid · from end ✓")
+    const endNote = c => (c && c.l && !(c.tf && c.tt) && (c.tf || c.tt)) ? (c.tf ? " · from end ✓" : " · to end ✓") : "";
+    const LTc = (c, st) => LT[st] + (st === "laid" ? endNote(c) : "");
     function applyLabels() {
       const g = GND();
       ST.term.t = LT.term = g ? "Connected" : "Terminated";
@@ -647,12 +651,12 @@
       }
       const x = l.cx - LBW / 2;
       return `<g class="ld" data-id="${esc(n.id)}" data-i="${l.i}" transform="translate(${x},${l.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
-        <title>${esc(l.c.to + " · " + l.c.t + " · " + LT[st])}</title>
+        <title>${esc(l.c.to + " · " + l.c.t + " · " + LTc(l.c, st))}</title>
         <rect width="${LBW}" height="${LBH}" rx="6" fill="${on ? "#eff6ff" : "#fff"}" stroke="${on ? "#0065B2" : st === "none" ? "#cbd5e1" : col}" stroke-width="${on ? 2.5 : 1.2}"${!on && st === "none" ? ' stroke-dasharray="4 3"' : ""}/>
         <rect width="${LBW}" height="4" rx="2" fill="${col}"/>
         ${lines.map((t, i) => `<text x="7" y="${lines.length > 1 ? 18 + i * 13 : 22}" font-size="${size}" font-weight="700" fill="#0f172a">${esc(t)}</text>`).join("")}
         <circle cx="11" cy="${LBH - 9}" r="4" fill="${col}"/>
-        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(l.c.t + " · " + LT[st], 9.5, false, LBW - 26))}</text>
+        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(l.c.t + " · " + LTc(l.c, st), 9.5, false, LBW - 26))}</text>
       </g>`;
     }
     let selLoad = null;
@@ -704,12 +708,12 @@
       const st = edgeState([sl.c.c]), col = ST[st].c, on = selCub === sl.c, name = String(sl.c.other);
       const x = sl.cx - LBW / 2, i = n.cub.indexOf(sl.c);
       return `<g class="cb" data-id="${esc(n.id)}" data-i="${i}" transform="translate(${x},${sl.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
-        <title>${esc("Cubicle " + sl.c.no + " → " + name + " · " + sl.c.c.t + " · " + LT[st])}</title>
+        <title>${esc("Cubicle " + sl.c.no + " → " + name + " · " + sl.c.c.t + " · " + LTc(sl.c.c, st))}</title>
         <rect width="${LBW}" height="${LBH}" rx="6" fill="${on ? "#eff6ff" : "#fff"}" stroke="${on ? "#0065B2" : col}" stroke-width="${on ? 2.5 : 1.4}"${!on && st === "none" ? ' stroke-dasharray="4 3"' : ""}/>
         <rect width="${LBW}" height="4" rx="2" fill="${col}"/>
         <text x="7" y="22" font-size="11" font-weight="700" fill="#0f172a">${esc(fitText(name, 11, true, LBW - 14))}</text>
         <circle cx="11" cy="${LBH - 9}" r="4" fill="${col}"/>
-        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(sl.c.c.t + " · " + LT[st], 9.5, false, LBW - 26))}</text>
+        <text x="19" y="${LBH - 5.5}" font-size="9.5" fill="#64748b">${esc(fitText(sl.c.c.t + " · " + LTc(sl.c.c, st), 9.5, false, LBW - 26))}</text>
       </g>`;
     }
     // standby source (genset): box on the left of the panel it feeds, joined by its cable
