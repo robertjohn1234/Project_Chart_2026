@@ -819,7 +819,10 @@
         const subRoom = (board ? BW - 40 : BW) - (n.virtual ? 20 : 28 + badgeW);
         const sub = board ? fitSub([`${n.cub.length} cubicles · feeds ${n.kids.length}`, `${n.cub.length} cubicles`, `${n.cub.length} cub.`], subRoom) : n.virtual ? fitSub([`${n.kids.length} boards to check`, `${n.kids.length} to check`], subRoom)
           : n.ld[0] ? fitSub([`${n.ld[0]} ${wd("loads", "cables")} · ${Math.round(100 * lp)}% laid`, `${n.ld[0]} ${wd("loads", "cables")} · ${Math.round(100 * lp)}%`, `${Math.round(100 * lp)}% laid`, `${Math.round(100 * lp)}%`], subRoom)
-          : n.kids.length ? fitSub([`${wd("feeds", "ties")} ${n.kids.length} ${wd("panel", "bus")}${n.kids.length > 1 ? wd("s", "es") : ""}`, `${wd("feeds", "ties")} ${n.kids.length}`], subRoom) : fitSub([wd("no loads listed", "no equipment listed"), wd("no loads", "none")], subRoom);
+          : n.kids.length ? fitSub((GND() ? [] : (() => {                    // power: how many outgoing feeders are laid
+              const out = n.kids.flatMap(k => k.in || []), ol = out.filter(c => c.l).length, t = `${ol}/${out.length} laid`;
+              return out.length ? [`feeds ${n.kids.length} panel${n.kids.length > 1 ? "s" : ""} · ${t}`, `feeds ${n.kids.length} · ${t}`, t] : [];
+            })()).concat([`${wd("feeds", "ties")} ${n.kids.length} ${wd("panel", "bus")}${n.kids.length > 1 ? wd("s", "es") : ""}`, `${wd("feeds", "ties")} ${n.kids.length}`]), subRoom) : fitSub([wd("no loads listed", "no equipment listed"), wd("no loads", "none")], subRoom);
         const nameY = fit.lines.length > 1 ? [24, 40] : [30];
         B.push(`<g class="nd" data-id="${esc(n.id)}" transform="translate(${n.bx0},${n.y})" style="cursor:pointer"${fade ? ' opacity=".3"' : ""}>
           <rect width="${W}" height="${boxH(n)}" rx="8" fill="${isSel ? "#eff6ff" : onPath.has(n.id) ? "#f8fafc" : "#fff"}" stroke="${isSel ? "#0065B2" : "#cbd5e1"}" stroke-width="${isSel ? 2.5 : 1}"/>
