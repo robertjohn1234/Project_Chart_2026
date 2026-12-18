@@ -126,6 +126,7 @@
 
   const COLORS = {
     baseline1: "#94a3b8",
+    previous: "#7c93b8",
     plan: "#2563eb",
     actual: "#16a34a",
     planBar: "#93c5fd",
@@ -260,7 +261,8 @@
     container.replaceChildren();
 
     const latest = scurveData.weeks[scurveData.latestIndex];
-    const planName = latest.baseline2Cum !== null ? "Baseline #2" : "Baseline #1";
+    const planName = latest.baseline4Cum != null ? "Baseline #4"
+      : latest.baseline2Cum != null ? "Baseline #2" : "Baseline #1";
 
     container.appendChild(
       makeCard("Planned to date", document.createTextNode(pct1(latest.planCum)),
@@ -331,6 +333,11 @@
 
     const datasets = [];
 
+    // Which baselines exist in the data? (Older data files only have #1 and #2.)
+    const hasB4 = weeks.some(w => w.baseline4Cum != null);
+    const currentKey = hasB4 ? "baseline4Cum" : "baseline2Cum";
+    const currentName = hasB4 ? "Baseline #4 (current plan)" : "Baseline #2 (current plan)";
+
     if (view === "full") {
       datasets.push({
         label: "Baseline #1 (original plan)",
@@ -343,11 +350,24 @@
         tension: 0.2,
         spanGaps: false
       });
+      if (hasB4 && weeks.some(w => w.baseline2Cum != null)) {
+        datasets.push({
+          label: "Baseline #2 (previous plan)",
+          data: weeks.map(w => toPct(w.baseline2Cum)),
+          borderColor: COLORS.previous,
+          backgroundColor: COLORS.previous,
+          borderDash: [3, 4],
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.2,
+          spanGaps: false
+        });
+      }
     }
 
     datasets.push({
-      label: "Baseline #2 (current plan)",
-      data: weeks.map(w => toPct(w.baseline2Cum)),
+      label: currentName,
+      data: weeks.map(w => toPct(w[currentKey])),
       borderColor: COLORS.plan,
       backgroundColor: COLORS.plan,
       borderDash: [6, 4],
